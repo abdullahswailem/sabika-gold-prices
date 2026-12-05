@@ -20,3 +20,12 @@ git commit -am "Fix list" && git push
 ```
 
 `gold_jordan.py` is a copy of `tools/gold_jordan.py` in the app project. Keep the two the same.
+
+## Noon notification
+
+`.github/workflows/notify-noon.yml` runs at 12:00 Jordan time. It gets the
+latest list, then `notify_daily.py` compares 21K with the previous saved day
+and sends "gold is up / down / steady" to the app's topics `prices_ar` and
+`prices_en` through Firebase Cloud Messaging. It needs the repository secret
+`FCM_SERVICE_ACCOUNT` (the Firebase service-account JSON). Without it the run
+only shows a warning. `python3 notify_daily.py --dry-run` shows the message.

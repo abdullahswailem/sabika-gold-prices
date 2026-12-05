@@ -1,0 +1,49 @@
+name: Noon price notification
+
+# 12:00 Jordan time (09:00 UTC). GitHub may start scheduled runs some minutes late.
+on:
+  schedule:
+    - cron: "0 9 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-prices
+  cancel-in-progress: false
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install the Google auth library
+        run: pip install --quiet google-auth requests
+
+      - name: Get the latest list first (checked; exit 2 = not saved)
+        run: |
+          set +e
+          python3 -I gold_jordan.py --fetch
+          code=$?
+          if [ "$code" -ne 0 ] && [ "$code" -ne 2 ]; then exit "$code"; fi
+
+      - name: Send the notification
+        env:
+          FCM_SERVICE_ACCOUNT: ${{ secrets.FCM_SERVICE_ACCOUNT }}
+        run: python3 -I notify_daily.py
+
+      - name: Commit list and sent marker
+        run: |
+          git add gold_daily_prices.json notified.txt 2>/dev/null || true
+          if git diff --cached --quiet; then echo "No change."; exit 0; fi
+          git config user.name "gold-prices-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Noon notification $(TZ=Asia/Amman date +%F)"
+          git pull --rebase
+          git push
