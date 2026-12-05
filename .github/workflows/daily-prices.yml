@@ -1,0 +1,63 @@
+name: Daily gold prices
+
+# Jordan is UTC+3. Runs at about 9:30, 10:30, 12:00, 14:00, 16:00 and 18:00 Jordan time,
+# because the syndicate list sometimes appears late or changes during the day.
+on:
+  schedule:
+    - cron: "30 6 * * *"
+    - cron: "30 7 * * *"
+    - cron: "0 9 * * *"
+    - cron: "0 11 * * *"
+    - cron: "0 13 * * *"
+    - cron: "0 15 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-prices
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Fetch today's list (checked; exit 2 = not saved)
+        id: fetch
+        run: |
+          set +e
+          python3 -I gold_jordan.py --fetch
+          code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          if [ "$code" -ne 0 ] && [ "$code" -ne 2 ]; then exit "$code"; fi
+
+      - name: Commit if changed
+        run: |
+          if git diff --quiet -- gold_daily_prices.json; then
+            echo "No change."
+            exit 0
+          fi
+          git config user.name "gold-prices-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add gold_daily_prices.json
+          git commit -m "Prices for $(TZ=Asia/Amman date +%F)"
+          git push
+
+      - name: Alert if there is still no list late in the day
+        run: |
+          today=$(TZ=Asia/Amman date +%F)
+          hour=$(TZ=Asia/Amman date +%H)
+          if ! python3 -c "import json,sys; sys.exit(0 if '$today' in json.load(open('gold_daily_prices.json')) else 1)"; then
+            if [ "$hour" -ge 16 ]; then
+              echo "::error::No checked list for $today yet. The app is showing prices from the world price. Check the list and add it by hand."
+              exit 1
+            fi
+            echo "No list for $today yet; a later run will try again."
+          fi
