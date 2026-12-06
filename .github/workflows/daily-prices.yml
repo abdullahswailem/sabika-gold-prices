@@ -1,15 +1,18 @@
 name: Daily gold prices
 
-# Jordan is UTC+3. Runs at about 9:30, 10:30, 12:00, 14:00, 16:00 and 18:00 Jordan time,
-# because the syndicate list sometimes appears late or changes during the day.
+# Jordan is UTC+3. The syndicate publishes about 10:00 and 17:00 Jordan time.
+# Main runs at 10:30 and 17:30, then retries, because GitHub sometimes
+# skips or delays scheduled runs (it skipped every run on 2026-12-06).
 on:
   schedule:
-    - cron: "30 6 * * *"
-    - cron: "30 7 * * *"
-    - cron: "0 9 * * *"
-    - cron: "0 11 * * *"
-    - cron: "0 13 * * *"
-    - cron: "0 15 * * *"
+    - cron: "31 7 * * *"    # 10:31
+    - cron: "52 7 * * *"    # 10:52 retry
+    - cron: "23 8 * * *"    # 11:23 retry
+    - cron: "41 8 * * *"    # 11:41 (just before the noon alert)
+    - cron: "31 14 * * *"   # 17:31
+    - cron: "52 14 * * *"   # 17:52 retry
+    - cron: "23 15 * * *"   # 18:23 retry
+    - cron: "7 17 * * *"    # 20:07 last check
   workflow_dispatch:
 
 permissions:
@@ -56,7 +59,7 @@ jobs:
           today=$(TZ=Asia/Amman date +%F)
           hour=$(TZ=Asia/Amman date +%H)
           if ! python3 -c "import json,sys; sys.exit(0 if '$today' in json.load(open('gold_daily_prices.json')) else 1)"; then
-            if [ "$hour" -ge 16 ]; then
+            if [ "$hour" -ge 13 ]; then
               echo "::error::No checked list for $today yet. The app is showing prices from the world price. Check the list and add it by hand."
               exit 1
             fi

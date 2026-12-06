@@ -20,7 +20,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from gold_jordan import load_all, jordan_today  # noqa: E402
+from gold_jordan import load_all, jordan_now, jordan_today  # noqa: E402
 SENT_FILE = HERE / "notified.txt"
 TOPICS = {"ar": "prices_ar", "en": "prices_en"}
 
@@ -93,6 +93,11 @@ def main():
         return 0
     if SENT_FILE.exists() and SENT_FILE.read_text().strip() == today:
         print("Already sent today.")
+        return 0
+    # A scheduled retry that GitHub started very late does not send a "noon"
+    # message in the evening. A manual run (workflow_dispatch) always sends.
+    if os.environ.get("GITHUB_EVENT_NAME") == "schedule" and jordan_now().hour >= 15:
+        print("Too late for the noon message today; not sending.")
         return 0
     key = os.environ.get("FCM_SERVICE_ACCOUNT", "").strip()
     if not key:

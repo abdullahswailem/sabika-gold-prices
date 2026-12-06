@@ -7,10 +7,12 @@ Sabika app from:
 https://raw.githubusercontent.com/ufcappdeveloper-debug/sabika-gold-prices/main/gold_daily_prices.json
 
 A GitHub Action (`.github/workflows/daily-prices.yml`) runs
-`python3 gold_jordan.py --fetch` several times a day. The script only saves a
+`python3 gold_jordan.py --fetch` at 10:30 and 17:30 Jordan time (the syndicate
+publishes about 10:00 and 17:00), with retries after each, because GitHub
+sometimes skips scheduled runs. The script only saves a
 list that is dated today (Jordan time) and passes its checks; otherwise it saves
 nothing and the app falls back to the live world price. If there is still no
-list by 16:00 Jordan time the run fails, and GitHub emails the owner.
+list by 13:00 Jordan time the run fails, and GitHub emails the owner.
 
 Fix a list by hand:
 
@@ -23,7 +25,8 @@ git commit -am "Fix list" && git push
 
 ## Noon notification
 
-`.github/workflows/notify-noon.yml` runs at 12:00 Jordan time. It gets the
+`.github/workflows/notify-noon.yml` runs at about 12:00 Jordan time, with retries until 13:30; it sends once a
+day (`notified.txt`) and a scheduled run never sends after 15:00. It gets the
 latest list, then `notify_daily.py` compares 21K with the previous saved day
 and sends "gold is up / down / steady" to the app's topics `prices_ar` and
 `prices_en` through Firebase Cloud Messaging. It needs the repository secret

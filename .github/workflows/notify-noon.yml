@@ -1,9 +1,15 @@
 name: Noon price notification
 
-# 12:00 Jordan time (09:00 UTC). GitHub may start scheduled runs some minutes late.
+# 12:00 Jordan time (09:00 UTC). GitHub sometimes skips or delays scheduled
+# runs, so there are retries; notify_daily.py sends only once a day
+# (notified.txt) and not after 15:00 Jordan time.
 on:
   schedule:
-    - cron: "0 9 * * *"
+    - cron: "57 8 * * *"    # 11:57
+    - cron: "9 9 * * *"     # 12:09 retry
+    - cron: "24 9 * * *"    # 12:24 retry
+    - cron: "47 9 * * *"    # 12:47 retry
+    - cron: "33 10 * * *"   # 13:33 retry
   workflow_dispatch:
 
 permissions:
