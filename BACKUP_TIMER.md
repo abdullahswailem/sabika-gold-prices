@@ -30,7 +30,7 @@ Settings → time zone **Asia/Amman** (or set it in each job).
 For each job:
 
 - URL:
-  `https://api.github.com/repos/ufcappdeveloper-debug/sabika-gold-prices/actions/workflows/WORKFLOW_FILE/dispatches`
+  `https://api.github.com/repos/abdullahswailem/sabika-gold-prices/actions/workflows/WORKFLOW_FILE/dispatches`
 - Schedule: custom, every day, the time above
 - Advanced → Request method: **POST**
 - Advanced → Headers:

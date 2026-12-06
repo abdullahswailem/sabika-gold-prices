@@ -4,7 +4,7 @@
 JOD per gram (sell = shop sells, buy = shop buys back). It is read by the
 Sabika app from:
 
-https://raw.githubusercontent.com/ufcappdeveloper-debug/sabika-gold-prices/main/gold_daily_prices.json
+https://raw.githubusercontent.com/abdullahswailem/sabika-gold-prices/main/gold_daily_prices.json
 
 A GitHub Action (`.github/workflows/daily-prices.yml`) runs
 `python3 gold_jordan.py --fetch` at 10:30 and 17:30 Jordan time (the syndicate
