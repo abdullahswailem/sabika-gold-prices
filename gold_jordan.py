@@ -190,6 +190,12 @@ def parse_list_page(page):
 def check_list(page_date, prices, spot_ounce):
     """Returns a list of problems; empty means the list looks right."""
     problems = []
+    # The syndicate publishes about 10:00. Before 09:00 the page already
+    # carries today's date but still shows yesterday's numbers (seen on
+    # 2026-12-07 when GitHub ran a late run after midnight), so refuse it.
+    if jordan_now().hour < 9:
+        problems.append(f"too early ({jordan_now():%H:%M}): today's list "
+                        "comes out about 10:00")
     if page_date != jordan_today():
         problems.append(f"page is dated {page_date}, not today ({jordan_today()})")
     for k in (24, 21, 18):
