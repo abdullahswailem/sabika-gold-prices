@@ -1,5 +1,9 @@
 # Backup timer (cron-job.org)
 
+**Status: ON since 2026-12-07.** Jobs 9020717 (10:30), 9020723 (12:00),
+9020726 (17:30), Asia/Amman. Key "cron-job.org backup" (no expiry, only this
+repo, Actions read/write). Test runs: 204.
+
 GitHub sometimes skips scheduled runs (it skipped all of them on 2026-12-06).
 cron-job.org starts the workflows at exact times as a backup. Running twice is
 safe: the price fetch only commits changes, and the notification is sent once
