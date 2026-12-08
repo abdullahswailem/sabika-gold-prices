@@ -62,20 +62,24 @@ USD_TO_JOD = 0.709          # JOD is pegged to the US dollar
 GRAMS_PER_OUNCE = 31.1034768
 KARATS = [24, 22, 21, 18, 14]
 
-# Coins and ounces: name -> (label, gold weight in grams, karat).
-# Jordanian shops sell the lira in 24K, 21K and 18K and price it as
-# weight x that karat's gram price from the syndicate list: Rashadi = 7.2 g,
-# English = 8 g. The ounces have no published syndicate price, so they are
-# weight x the 24K gram price; enter the shop price with --set when you have it.
+# Coins and ounces: name -> (label, gold weight in grams, karat,
+#                            sell margin, buy margin).
+# Coins are not on the syndicate's list. Shops price them from the live world
+# price of that karat, a little over it when they sell and under it when they
+# buy back. Worked out from a shop's list on 2026-12-08 (world 21K 75.33/g):
+# Rashadi 7 g 533 sell / 522 buy, English 8 g 609, local ounce 2725, Swiss
+# ounce 2780. A price entered with --set wins; with no live price, weight x
+# the syndicate gram price is used. Same table as lib/models/coin.dart.
+LIRA_SELL, LIRA_BUY = 0.0107, -0.010
 COINS = {
-    "rashadi24": ("Rashadi lira 24K  ليرة رشادي",      7.2, 24),
-    "rashadi21": ("Rashadi lira 21K  ليرة رشادي",      7.2, 21),
-    "rashadi18": ("Rashadi lira 18K  ليرة رشادي",      7.2, 18),
-    "english24": ("English lira 24K  ليرة انجليزي",    8.0, 24),
-    "english21": ("English lira 21K  ليرة انجليزي",    8.0, 21),
-    "english18": ("English lira 18K  ليرة انجليزي",    8.0, 18),
-    "swiss":     ("Swiss ounce 24K   أونصة سويسري",    GRAMS_PER_OUNCE, 24),
-    "local":     ("Local ounce 24K   أونصة محلي",      GRAMS_PER_OUNCE, 24),
+    "rashadi24": ("Rashadi lira 24K  ليرة رشادي",      7.0, 24, LIRA_SELL, LIRA_BUY),
+    "rashadi21": ("Rashadi lira 21K  ليرة رشادي",      7.0, 21, LIRA_SELL, LIRA_BUY),
+    "rashadi18": ("Rashadi lira 18K  ليرة رشادي",      7.0, 18, LIRA_SELL, LIRA_BUY),
+    "english24": ("English lira 24K  ليرة انجليزي",    8.0, 24, LIRA_SELL, LIRA_BUY),
+    "english21": ("English lira 21K  ليرة انجليزي",    8.0, 21, LIRA_SELL, LIRA_BUY),
+    "english18": ("English lira 18K  ليرة انجليزي",    8.0, 18, LIRA_SELL, LIRA_BUY),
+    "swiss":     ("Swiss ounce 24K   أونصة سويسري",    GRAMS_PER_OUNCE, 24, 0.0383, LIRA_BUY),
+    "local":     ("Local ounce 24K   أونصة محلي",      GRAMS_PER_OUNCE, 24, 0.0178, LIRA_BUY),
 }
 DATA_FILE = Path(__file__).with_name("gold_daily_prices.json")
 
@@ -253,8 +257,17 @@ def fetch_today(dry_run=False):
     return True
 
 
-def todays_list():
-    """Returns {karat: {'sell':..,'buy':..,'derived':bool}} or None."""
+def coin_from_spot(name, ounce_usd):
+    """A coin at the live world price plus the shop's margins."""
+    _, grams, karat, sell_m, buy_m = COINS[name]
+    world = spot_jod_per_gram(karat, ounce_usd) * grams
+    return {"sell": world * (1 + sell_m), "buy": world * (1 + buy_m),
+            "derived": True}
+
+
+def todays_list(ounce_usd=None):
+    """Returns {karat: {'sell':..,'buy':..,'derived':bool}} or None.
+    With the live price, coins follow it (see COINS)."""
     day = load_all().get(str(jordan_today()))
     if not day:
         return None
@@ -274,10 +287,13 @@ def todays_list():
                 "buy": r["buy"] * k / ref if r["buy"] else None,
                 "derived": True,
             }
-    # Coins: the price you entered, or weight x that karat's price per gram.
-    for name, (_, grams, karat) in COINS.items():
+    # Coins: the price you entered, else the live world price with the shop's
+    # margins, else weight x that karat's price per gram.
+    for name, (_, grams, karat, _, _) in COINS.items():
         if name in day:
             result[name] = {**day[name], "derived": False}
+        elif ounce_usd:
+            result[name] = coin_from_spot(name, ounce_usd)
         else:
             g = result[karat]
             result[name] = {
@@ -292,12 +308,13 @@ def todays_list():
 # ---------- output ----------
 
 def show_prices():
-    official = todays_list()
     ounce = get_spot_usd_per_ounce()
+    official = todays_list(ounce)
 
     print(f"\nGold in Jordan — {jordan_now():%Y-%m-%d %H:%M}")
     if official:
-        print(f"Syndicate list saved at {official['_saved_at']} (* = worked out from the gram prices)")
+        print(f"Syndicate list saved at {official['_saved_at']} (* = worked out: karats "
+              "from the gram prices, coins from the live price)")
     else:
         print("No syndicate list saved for today. Add it with:  --set 21=SELL/BUY 24=SELL ...")
     if ounce:
@@ -318,7 +335,7 @@ def show_prices():
 
     print(f"\n{'Coins (JOD per piece)':<36}{'Sell':>10}{'Buy':>10}{'Spot':>10}")
     print("-" * 66)
-    for name, (label, grams, karat) in COINS.items():
+    for name, (label, grams, karat, _, _) in COINS.items():
         sell = buy = "-"
         spot = f"{spot_jod_per_gram(karat, ounce) * grams:.2f}" if ounce else "-"
         if official:
