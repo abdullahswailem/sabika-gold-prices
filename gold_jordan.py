@@ -142,8 +142,12 @@ def save_today(entries):
 
 # ---------- fetch the list from a website ----------
 
-# A site that republishes the syndicate list with its update date.
-# Check that the site allows this use before publishing its numbers.
+# Sites that republish the syndicate list with its update date, best first.
+# saghah.com copies the syndicate list exactly. gold-price-daily.com moves
+# its numbers with the market during the day (on 2026-12-08 at 17:30 it had
+# 21K at 77.4 when the syndicate's 17:00 list said 77.3), so it is only a
+# backup. Check that a site allows this use before publishing its numbers.
+SAGHAH_URL = "https://saghah.com/prices"
 FETCH_URL = "https://gold-price-daily.com/gold-jo/"
 
 # Levantine month names used on Jordanian sites.
@@ -174,17 +178,34 @@ def _get_text(url, tries=3):
             time.sleep(15 * n)
 
 
+def _page_date(text):
+    m = re.search(r"آخر تحديث\s*:\s*(\d{1,2})\s+([^\d|]+?)\s+(\d{4})", text)
+    if m:
+        month = AR_MONTHS.get(m.group(2).strip())
+        if month:
+            return date(int(m.group(3)), month, int(m.group(1)))
+    return None
+
+
+def parse_saghah_page(page):
+    """Returns (date or None, {karat: (sell, buy)}) from saghah.com/prices.
+    Reads the lines 'سعر عيار 21 في الأردن' -> 'شراء 74.00 د.أ، بيع 77.30 د.أ'
+    (its liras are weight x gram, so they are not used)."""
+    page_date = _page_date(page)
+    prices = {}
+    for k, buy, sell in re.findall(
+            r'سعر عيار (\d{2}) في الأردن\\?"\s*,\s*\\?"description\\?"\s*:\s*'
+            r'\\?"شراء ([\d.]+) د\.أ، بيع ([\d.]+) د\.أ', page):
+        prices.setdefault(int(k), (float(sell), float(buy)))
+    return page_date, prices
+
+
 def parse_list_page(page):
     """Returns (date or None, {karat: (sell, buy)}) from the page HTML."""
     text = re.sub(r"<[^>]+>", " ", page)
     text = re.sub(r"\s+", " ", text)
 
-    page_date = None
-    m = re.search(r"آخر تحديث\s*:\s*(\d{1,2})\s+([^\d|]+?)\s+(\d{4})", text)
-    if m:
-        month = AR_MONTHS.get(m.group(2).strip())
-        if month:
-            page_date = date(int(m.group(3)), month, int(m.group(1)))
+    page_date = _page_date(text)
 
     # Only the shop table ("prices at jewellers' shops"). The page also has a
     # market table (JOD / USD columns) that must not be read as sell / buy.
@@ -232,23 +253,37 @@ def check_list(page_date, prices, spot_ounce):
     return problems
 
 
-def fetch_today(dry_run=False):
-    """Fetch, check and save today's list. Returns True when saved."""
+def _read_source(url, parse, spot):
+    """Returns the prices from one site, or None if missing or wrong."""
     try:
-        page = _get_text(FETCH_URL)
+        page = _get_text(url)
     except Exception as e:
-        print(f"Could not download {FETCH_URL}: {e}")
-        return False
-    page_date, prices = parse_list_page(page)
-    spot = get_spot_usd_per_ounce()
-    print(f"Read from {FETCH_URL} (dated {page_date}):")
+        print(f"Could not download {url}: {e}")
+        return None
+    page_date, prices = parse(page)
+    print(f"Read from {url} (dated {page_date}):")
     for k in sorted(prices, reverse=True):
         print(f"  {k}K  sell {prices[k][0]:.2f}  buy {prices[k][1]:.2f}")
     problems = check_list(page_date, prices, spot)
     if problems:
-        print("NOT saved:")
+        print("NOT used:")
         for pr in problems:
             print(f"  - {pr}")
+        return None
+    return prices
+
+
+def fetch_today(dry_run=False):
+    """Fetch, check and save today's list. Returns True when saved."""
+    spot = get_spot_usd_per_ounce()
+    prices = None
+    for url, parse in ((SAGHAH_URL, parse_saghah_page),
+                       (FETCH_URL, parse_list_page)):
+        prices = _read_source(url, parse, spot)
+        if prices:
+            break
+    if not prices:
+        print("NOT saved.")
         return False
     if dry_run:
         print("Looks right (dry run, not saved).")
