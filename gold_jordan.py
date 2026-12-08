@@ -37,6 +37,7 @@ import argparse
 import json
 import os
 import sys
+import time
 import urllib.request
 import re
 from datetime import date, datetime, timedelta, timezone
@@ -154,10 +155,19 @@ AR_MONTHS = {
 PREMIUM_MIN, PREMIUM_MAX = -1.0, 8.0
 
 
-def _get_text(url):
+def _get_text(url, tries=3):
+    # The site sometimes times out (it did at 17:30 on 2026-12-07 and the
+    # afternoon list was only saved at 23:54), so try a few times.
     req = urllib.request.Request(url, headers={"User-Agent": "gold-jordan/1.2 (daily price check)"})
-    with urllib.request.urlopen(req, timeout=20) as resp:
-        return resp.read().decode("utf-8", errors="replace")
+    for n in range(1, tries + 1):
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                return resp.read().decode("utf-8", errors="replace")
+        except Exception as e:
+            if n == tries:
+                raise
+            print(f"Download try {n} failed ({e}); trying again in {15 * n} s")
+            time.sleep(15 * n)
 
 
 def parse_list_page(page):
@@ -343,6 +353,32 @@ def piece_cost(weight, karat, workmanship):
     print(f"  Total:        {gold + work:8.2f} JOD")
 
 
+def _today_list():
+    entry = dict(load_all().get(str(jordan_today()), {}))
+    entry.pop("_saved_at", None)
+    return entry
+
+
+def fetch_until(minutes):
+    """Fetch, and keep trying every 2 minutes for up to `minutes` while the
+    list is not saved yet or, in the afternoon, is still the morning list
+    (the afternoon list comes out about 17:00 but can be a little late).
+    Returns True when a list for today was saved."""
+    deadline = time.time() + minutes * 60
+    before = _today_list()
+    want_change = bool(before) and jordan_now().hour >= 17
+    while True:
+        ok = fetch_today()
+        if ok and not (want_change and _today_list() == before):
+            return True
+        if time.time() >= deadline:
+            if ok:
+                print("The afternoon list is the same as the morning one.")
+            return ok
+        print("Not new yet; trying again in 2 minutes.")
+        time.sleep(120)
+
+
 def main():
     p = argparse.ArgumentParser(description="Gold price in Jordan (JOD/gram)")
     p.add_argument("--set", nargs="+", metavar="KARAT=SELL/BUY",
@@ -353,10 +389,16 @@ def main():
     p.add_argument("--fetch", action="store_true",
                    help="read today's syndicate list from the web, check it and save it")
     p.add_argument("--dry-run", action="store_true", help="with --fetch: show, don't save")
+    p.add_argument("--wait", type=int, default=0, metavar="MINUTES",
+                   help="with --fetch: keep trying for up to MINUTES until "
+                        "a new list is saved")
     args = p.parse_args()
 
     if args.fetch:
-        ok = fetch_today(dry_run=args.dry_run)
+        if args.wait and not args.dry_run:
+            ok = fetch_until(args.wait)
+        else:
+            ok = fetch_today(dry_run=args.dry_run)
         if not ok or args.dry_run:
             sys.exit(0 if ok else 2)
     if args.set:

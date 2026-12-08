@@ -25,6 +25,7 @@ concurrency:
 jobs:
   fetch:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
 
@@ -32,11 +33,14 @@ jobs:
         with:
           python-version: "3.12"
 
+      # --wait 30: if the site is down or the new list is not out yet, keep
+      # trying every 2 minutes for up to 30 minutes in this same run, instead
+      # of waiting for a (often late) GitHub retry.
       - name: Fetch today's list (checked; exit 2 = not saved)
         id: fetch
         run: |
           set +e
-          python3 -I gold_jordan.py --fetch
+          python3 -I gold_jordan.py --fetch --wait 30
           code=$?
           echo "code=$code" >> "$GITHUB_OUTPUT"
           if [ "$code" -ne 0 ] && [ "$code" -ne 2 ]; then exit "$code"; fi
