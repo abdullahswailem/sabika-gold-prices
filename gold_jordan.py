@@ -119,8 +119,11 @@ def load_all():
     return {}
 
 
-def save_today(entries):
-    """entries like ['21=74.8/71.5', '24=86']"""
+def save_today(entries, list_time="by hand"):
+    """entries like ['21=74.8/71.5', '24=86'].
+    list_time: the syndicate list these are ('10:00', '17:00') when they are
+    its exact numbers (read off its picture, or typed by hand), or None when
+    they come from a website that only follows it (see _approx_allowed)."""
     all_days = load_all()
     today = all_days.get(str(jordan_today()), {})
     for e in entries:
@@ -135,6 +138,12 @@ def save_today(entries):
             sys.exit(f"Can't read '{e}'. Use the form 21=74.8/71.5, 24=86 or swiss=2700/2580 "
                      f"(coins: {', '.join(COINS)})")
     today["_saved_at"] = jordan_now().strftime("%H:%M")
+    if list_time == "by hand":
+        list_time = "17:00" if jordan_now().hour >= 17 else "10:00"
+    if list_time:
+        today["_list"] = list_time
+    else:
+        today.pop("_list", None)
     all_days[str(jordan_today())] = today
     DATA_FILE.write_text(json.dumps(all_days, indent=2, ensure_ascii=False), encoding="utf-8")
     print(f"Saved today's list ({jordan_today()}).")
@@ -273,23 +282,201 @@ def _read_source(url, parse, spot):
     return prices
 
 
-def fetch_today(dry_run=False):
-    """Fetch, check and save today's list. Returns True when saved."""
+# ---------- the syndicate's own picture ----------
+
+# The syndicate posts its list only as a picture (Facebook / WhatsApp). The
+# news site Al-Wakeel republishes that same picture in an article about 10-50
+# minutes after each list (10:46 and 17:10 on 2026-12-08/09). The picture
+# always has the same layout: the date (2026-12-09), the time (10:00 / 05:00)
+# and three rows "buy  sell  karat" for 24K, 21K and 18K. It is read with
+# tesseract (OCR). The websites above only follow the list and drift 0.1-0.3
+# from it, so their numbers are used only until the picture is out.
+WAKEEL_RSS = "https://alwakeelnews.com/rss"
+_WAKEEL_IMG = re.compile(
+    r'<img[^>]+src="(https://(?:www\.)?alwakeelnews\.com/Content/Upload/Editor/[^"]+\.(?:jpe?g|png))"',
+    re.I)
+
+
+def _get_bytes(url):
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (gold-jordan daily price check)"})
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        return resp.read()
+
+
+def _ocr(path):
+    """Text of a picture, or '' if tesseract is missing or fails. Also tries
+    an enlarged, inverted grey copy (light numbers on a dark table) when
+    Pillow is installed."""
+    import shutil, subprocess, tempfile
+    if not shutil.which("tesseract"):
+        print("tesseract is not installed; can't read the syndicate picture.")
+        return ""
+    paths = [path]
+    try:
+        from PIL import Image, ImageOps
+        img = Image.open(path).convert("L")
+        img = img.resize((img.width * 2, img.height * 2))
+        tmp = tempfile.NamedTemporaryFile(suffix=".png", delete=False).name
+        ImageOps.invert(img).save(tmp)
+        paths.append(tmp)
+    except Exception:
+        pass
+    texts = []
+    for pth in paths:
+        try:
+            texts.append(subprocess.run(
+                ["tesseract", pth, "stdout", "--psm", "6", "-l", "eng"],
+                capture_output=True, text=True, timeout=90).stdout)
+        except Exception as e:
+            print(f"tesseract failed: {e}")
+    return "\n=====\n".join(texts)
+
+
+def parse_syndicate_picture(text):
+    """From the OCR text of one picture: (date or None, 'HH:MM' 24h or None,
+    {karat: (sell, buy)}). Each tesseract pass is tried on its own."""
+    best = (None, None, {})
+    for part in text.split("\n=====\n"):
+        d = re.search(r"(20\d\d)\s*-\s*(\d\d)\s*-\s*(\d\d)", part)
+        t = re.search(r"\b(\d{1,2}):(\d{2})\b", part)
+        nums = [float(a + "." + b) for a, b in
+                re.findall(r"(?<![\d.])(\d{2,3})[.,](\d{3})(?![\d.])", part)]
+        page_date = list_time = None
+        if d:
+            try:
+                page_date = date(int(d.group(1)), int(d.group(2)), int(d.group(3)))
+            except ValueError:
+                pass
+        if t:
+            h = int(t.group(1))
+            if h < 9:          # "05:00 م" is the afternoon list
+                h += 12
+            list_time = f"{h:02d}:{t.group(2)}"
+        prices = {}
+        if len(nums) == 6:
+            for k, (a, b) in zip((24, 21, 18), (nums[0:2], nums[2:4], nums[4:6])):
+                prices[k] = (max(a, b), min(a, b))
+        if prices and page_date and list_time:
+            return page_date, list_time, prices
+        if len(prices) > len(best[2]) or (not best[0] and page_date):
+            best = (page_date, list_time, prices)
+    return best
+
+
+def _picture_problems(prices, near):
+    """Extra checks so a misread digit is never saved."""
+    problems = []
+    if 24 in prices and 21 in prices and 18 in prices:
+        for k, want in ((21, 0.8705), (18, 0.7703)):
+            r = prices[k][0] / prices[24][0]
+            if abs(r - want) > 0.01:
+                problems.append(f"{k}K/24K sell ratio {r:.4f} is not about {want}")
+    for k, (sell, buy) in prices.items():
+        if not 1.0 <= sell - buy <= 9.0:
+            problems.append(f"{k}K sell-buy gap {sell - buy:.2f} looks wrong")
+        if near and k in near:
+            for name, a, b in (("sell", sell, near[k][0]), ("buy", buy, near[k][1])):
+                if abs(a - b) > 1.0:
+                    problems.append(f"{k}K {name} {a} is far from the website's {b}")
+    return problems
+
+
+def read_syndicate_picture(spot, near=None, want_pm=False):
+    """Returns (list_time, prices) of today's syndicate picture, or None.
+    want_pm: only the afternoon list (17:00) counts."""
+    try:
+        rss = _get_text(WAKEEL_RSS)
+    except Exception as e:
+        print(f"Could not download {WAKEEL_RSS}: {e}")
+        return None
+    links = []
+    for item in re.findall(r"<item>(.*?)</item>", rss, re.S):
+        title = re.search(r"<title>(.*?)</title>", item, re.S)
+        link = re.search(r"<link>\s*(.*?)\s*</link>", item, re.S)
+        if title and link and "الذهب" in title.group(1) and "الأردن" in title.group(1):
+            links.append(link.group(1).replace("<![CDATA[", "").replace("]]>", "").strip())
+    if not links:
+        print("Al-Wakeel: no gold article in its feed yet.")
+        return None
+    import tempfile
+    for link in links[:3]:
+        try:
+            page = _get_text(link, tries=2)
+        except Exception as e:
+            print(f"Could not download {link}: {e}")
+            continue
+        for img_url in dict.fromkeys(_WAKEEL_IMG.findall(page)):
+            try:
+                tmp = tempfile.NamedTemporaryFile(suffix=".jpg", delete=False).name
+                Path(tmp).write_bytes(_get_bytes(img_url))
+            except Exception as e:
+                print(f"Could not download {img_url}: {e}")
+                continue
+            page_date, list_time, prices = parse_syndicate_picture(_ocr(tmp))
+            print(f"Syndicate picture {img_url.rsplit('/', 1)[-1]}: "
+                  f"dated {page_date} {list_time}")
+            for k in sorted(prices, reverse=True):
+                print(f"  {k}K  sell {prices[k][0]:.2f}  buy {prices[k][1]:.2f}")
+            if page_date != jordan_today() or not list_time:
+                continue
+            if want_pm and int(list_time[:2]) < 17:
+                print("  (the morning list; waiting for the afternoon one)")
+                continue
+            problems = check_list(page_date, prices, spot) + _picture_problems(prices, near)
+            if problems:
+                print("  NOT used:")
+                for pr in problems:
+                    print(f"    - {pr}")
+                continue
+            return list_time, prices
+    return None
+
+
+def _approx_allowed(want_pm):
+    """A website list may not replace an exact list of the same slot."""
+    lt = load_all().get(str(jordan_today()), {}).get("_list")
+    if not lt:
+        return True
+    have_pm = lt[:2].isdigit() and int(lt[:2]) >= 17
+    return want_pm and not have_pm
+
+
+def fetch_today(dry_run=False, exact_only=False):
+    """Fetch, check and save today's list. Returns 'exact' when the
+    syndicate's own numbers were saved (or already are), 'approx' when a
+    website's were, None when nothing was."""
     spot = get_spot_usd_per_ounce()
-    prices = None
+    want_pm = jordan_now().hour >= 17
+    day = load_all().get(str(jordan_today()), {})
+    lt = day.get("_list")
+    if lt and (not want_pm or (lt[:2].isdigit() and int(lt[:2]) >= 17)):
+        print(f"Today's exact syndicate list ({lt}) is already saved.")
+        return "exact"
+    near = None
     for url, parse in ((SAGHAH_URL, parse_saghah_page),
                        (FETCH_URL, parse_list_page)):
-        prices = _read_source(url, parse, spot)
-        if prices:
+        near = _read_source(url, parse, spot)
+        if near:
             break
-    if not prices:
+    exact = read_syndicate_picture(spot, near, want_pm)
+    if exact:
+        list_time, prices = exact
+        print(f"Using the syndicate's own {list_time} list.")
+        if not dry_run:
+            save_today([f"{k}={s}/{b}" for k, (s, b) in prices.items()], list_time)
+        return "exact"
+    if exact_only or not near:
         print("NOT saved.")
-        return False
+        return None
+    if not _approx_allowed(want_pm):
+        print("Keeping the saved exact list.")
+        return None
     if dry_run:
-        print("Looks right (dry run, not saved).")
-        return True
-    save_today([f"{k}={s}/{b}" for k, (s, b) in prices.items() if k in (24, 21, 18)])
-    return True
+        print("Website list looks right (dry run, not saved).")
+        return "approx"
+    print("Saving the website's list until the syndicate picture is out.")
+    save_today([f"{k}={s}/{b}" for k, (s, b) in near.items() if k in (24, 21, 18)], None)
+    return "approx"
 
 
 def coin_from_spot(name, ounce_usd):
@@ -405,29 +592,19 @@ def piece_cost(weight, karat, workmanship):
     print(f"  Total:        {gold + work:8.2f} JOD")
 
 
-def _today_list():
-    entry = dict(load_all().get(str(jordan_today()), {}))
-    entry.pop("_saved_at", None)
-    return entry
-
-
-def fetch_until(minutes):
-    """Fetch, and keep trying every 2 minutes for up to `minutes` while the
-    list is not saved yet or, in the afternoon, is still the morning list
-    (the afternoon list comes out about 17:00 but can be a little late).
-    Returns True when a list for today was saved."""
+def fetch_until(minutes, exact_only=False):
+    """Keep trying every 2 minutes for up to `minutes` until the syndicate's
+    own list for this slot (10:00, or 17:00 after 17:00) is saved. A website
+    list may be saved meanwhile (not with exact_only). Returns what fetch_today
+    last returned ('exact' / 'approx' / None)."""
     deadline = time.time() + minutes * 60
-    before = _today_list()
-    want_change = bool(before) and jordan_now().hour >= 17
+    got = None
     while True:
-        ok = fetch_today()
-        if ok and not (want_change and _today_list() == before):
-            return True
-        if time.time() >= deadline:
-            if ok:
-                print("The afternoon list is the same as the morning one.")
-            return ok
-        print("Not new yet; trying again in 2 minutes.")
+        r = fetch_today(exact_only=exact_only)
+        got = r or got
+        if r == "exact" or time.time() >= deadline:
+            return got
+        print("Not the syndicate's own list yet; trying again in 2 minutes.")
         time.sleep(120)
 
 
@@ -443,14 +620,17 @@ def main():
     p.add_argument("--dry-run", action="store_true", help="with --fetch: show, don't save")
     p.add_argument("--wait", type=int, default=0, metavar="MINUTES",
                    help="with --fetch: keep trying for up to MINUTES until "
-                        "a new list is saved")
+                        "the syndicate's own list is saved")
+    p.add_argument("--exact-only", action="store_true",
+                   help="with --fetch: save only the syndicate's own list "
+                        "(read off its picture), never a website's")
     args = p.parse_args()
 
     if args.fetch:
         if args.wait and not args.dry_run:
-            ok = fetch_until(args.wait)
+            ok = fetch_until(args.wait, args.exact_only)
         else:
-            ok = fetch_today(dry_run=args.dry_run)
+            ok = fetch_today(dry_run=args.dry_run, exact_only=args.exact_only)
         if not ok or args.dry_run:
             sys.exit(0 if ok else 2)
     if args.set:

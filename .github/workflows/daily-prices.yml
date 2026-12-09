@@ -25,7 +25,7 @@ concurrency:
 jobs:
   fetch:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
 
@@ -33,30 +33,40 @@ jobs:
         with:
           python-version: "3.12"
 
-      # --wait 30: if the site is down or the new list is not out yet, keep
-      # trying every 2 minutes for up to 30 minutes in this same run, instead
-      # of waiting for a (often late) GitHub retry.
+      # tesseract reads the syndicate's own picture (see gold_jordan.py,
+      # read_syndicate_picture); Pillow helps it with the dark table.
+      - name: Install the picture reader
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq tesseract-ocr >/dev/null
+          python3 -m pip install -q pillow
+
+      # 1) One try: the syndicate's own list if its picture is out already,
+      #    else a website's list (0.1-0.3 off) so the app has today's prices.
       - name: Fetch today's list (checked; exit 2 = not saved)
         id: fetch
         run: |
           set +e
-          python3 -I gold_jordan.py --fetch --wait 30
+          python3 -I gold_jordan.py --fetch
           code=$?
           echo "code=$code" >> "$GITHUB_OUTPUT"
           if [ "$code" -ne 0 ] && [ "$code" -ne 2 ]; then exit "$code"; fi
 
       - name: Commit if changed
+        run: ./.github/commit-prices.sh
+
+      # 2) Keep checking every 2 minutes for up to 60 minutes until the
+      #    syndicate's picture is out (Al-Wakeel posts it 10-50 min after
+      #    10:00 / 17:00), then save its exact numbers over the website's.
+      - name: Wait for the syndicate's own list
         run: |
-          if git diff --quiet -- gold_daily_prices.json; then
-            echo "No change."
-            exit 0
-          fi
-          git config user.name "gold-prices-bot"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add gold_daily_prices.json
-          git commit -m "Prices for $(TZ=Asia/Amman date +%F)"
-          git pull --rebase
-          git push
+          set +e
+          python3 -I gold_jordan.py --fetch --exact-only --wait 60
+          code=$?
+          if [ "$code" -ne 0 ] && [ "$code" -ne 2 ]; then exit "$code"; fi
+
+      - name: Commit if changed
+        run: ./.github/commit-prices.sh
 
       - name: Alert if there is still no list late in the day
         run: |
