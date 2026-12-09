@@ -339,8 +339,11 @@ def parse_syndicate_picture(text):
     for part in text.split("\n=====\n"):
         d = re.search(r"(20\d\d)\s*-\s*(\d\d)\s*-\s*(\d\d)", part)
         t = re.search(r"\b(\d{1,2}):(\d{2})\b", part)
+        # Prices are printed with 3 decimals and the syndicate prices to 0.1
+        # ("88.400"); a misread "88.4007" is the up arrow read as a 7, so
+        # exactly 3 decimals are taken and they must end in "00".
         nums = [float(a + "." + b) for a, b in
-                re.findall(r"(?<![\d.])(\d{2,3})[.,](\d{3})(?![\d.])", part)]
+                re.findall(r"(?<![\d.])(\d{2,3})[.,](\d00)", part)]
         page_date = list_time = None
         if d:
             try:

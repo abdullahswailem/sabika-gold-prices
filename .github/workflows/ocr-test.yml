@@ -19,11 +19,8 @@ jobs:
           python3 -I -c "
           import sys; sys.path.insert(0, '.')
           import gold_jordan as g
+          print('RESULT', g.read_syndicate_picture(g.get_spot_usd_per_ounce()))
           from pathlib import Path
-          u='https://alwakeelnews.com/Content/Upload/Editor/Image1_1220269104614735206313.jpg'
-          Path('/tmp/p.jpg').write_bytes(g._get_bytes(u))
-          print(g._ocr('/tmp/p.jpg'))
-          import subprocess
-          for psm in ('4','11','12'):
-              print('--- psm', psm); print(subprocess.run(['tesseract','/tmp/p.jpg','stdout','--psm',psm,'-l','eng'],capture_output=True,text=True).stdout)
+          Path('/tmp/y.jpg').write_bytes(g._get_bytes('https://alwakeelnews.com/Content/Upload/Editor/Image1_122026817930710950291.jpg'))
+          print('YESTERDAY', g.parse_syndicate_picture(g._ocr('/tmp/y.jpg')))
           "
