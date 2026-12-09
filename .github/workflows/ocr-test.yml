@@ -22,5 +22,5 @@ jobs:
           print('RESULT', g.read_syndicate_picture(g.get_spot_usd_per_ounce()))
           from pathlib import Path
           Path('/tmp/y.jpg').write_bytes(g._get_bytes('https://alwakeelnews.com/Content/Upload/Editor/Image1_122026817930710950291.jpg'))
-          print('YESTERDAY', g.parse_syndicate_picture(g._ocr('/tmp/y.jpg')))
+          t = g._ocr('/tmp/y.jpg'); print(t); print('YESTERDAY', g.parse_syndicate_picture(t))
           "
