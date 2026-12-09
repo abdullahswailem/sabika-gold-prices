@@ -1,0 +1,45 @@
+name: Extra syndicate list check
+
+# On days when gold moves a lot the syndicate can post a third list between
+# 10:00 and 17:00 (or a late one after 17:00). These two runs only look for a
+# syndicate picture newer than the saved list and save it; they never save a
+# website's numbers. Jordan is UTC+3.
+on:
+  schedule:
+    - cron: "3 10 * * *"    # 13:03
+    - cron: "3 18 * * *"    # 21:03
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-prices
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install the picture reader
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq tesseract-ocr >/dev/null
+          python3 -m pip install -q pillow
+
+      - name: Look for a newer syndicate list (exit 2 = none)
+        run: |
+          set +e
+          python3 -I gold_jordan.py --fetch --newer
+          code=$?
+          if [ "$code" -ne 0 ] && [ "$code" -ne 2 ]; then exit "$code"; fi
+
+      - name: Commit if changed
+        run: ./.github/commit-prices.sh

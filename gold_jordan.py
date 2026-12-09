@@ -394,9 +394,11 @@ def _picture_problems(prices, near):
     return problems
 
 
-def read_syndicate_picture(spot, near=None, want_pm=False):
-    """Returns (list_time, prices) of today's syndicate picture, or None.
-    want_pm: only the afternoon list (17:00) counts."""
+def read_syndicate_picture(spot, near=None, min_time=None, newer_than=None):
+    """Returns (list_time, prices) of today's newest syndicate picture, or
+    None. Only lists at or after min_time ('17:00') and after newer_than (the
+    list already saved) count. On busy days the syndicate can post a third
+    list, so the newest one wins."""
     try:
         rss = _get_text(WAKEEL_RSS)
     except Exception as e:
@@ -412,7 +414,8 @@ def read_syndicate_picture(spot, near=None, want_pm=False):
         print("Al-Wakeel: no gold article in its feed yet.")
         return None
     import tempfile
-    for link in links[:3]:
+    found = []
+    for link in links[:4]:
         try:
             page = _get_text(link, tries=2)
         except Exception as e:
@@ -432,8 +435,9 @@ def read_syndicate_picture(spot, near=None, want_pm=False):
                 print(f"  {k}K  sell {prices[k][0]:.2f}  buy {prices[k][1]:.2f}")
             if page_date != jordan_today() or not list_time:
                 continue
-            if want_pm and int(list_time[:2]) < 17:
-                print("  (the morning list; waiting for the afternoon one)")
+            if (min_time and list_time < min_time) or \
+                    (newer_than and list_time <= newer_than):
+                print("  (not newer than the list wanted / saved)")
                 continue
             problems = check_list(page_date, prices, spot) + _picture_problems(prices, near)
             if problems:
@@ -441,8 +445,8 @@ def read_syndicate_picture(spot, near=None, want_pm=False):
                 for pr in problems:
                     print(f"    - {pr}")
                 continue
-            return list_time, prices
-    return None
+            found.append((list_time, prices))
+    return max(found, key=lambda f: f[0]) if found else None
 
 
 def _approx_allowed(want_pm):
@@ -454,15 +458,16 @@ def _approx_allowed(want_pm):
     return want_pm and not have_pm
 
 
-def fetch_today(dry_run=False, exact_only=False):
+def fetch_today(dry_run=False, exact_only=False, newer=False):
     """Fetch, check and save today's list. Returns 'exact' when the
     syndicate's own numbers were saved (or already are), 'approx' when a
-    website's were, None when nothing was."""
+    website's were, None when nothing was.
+    newer: only look for a syndicate list newer than the saved one (the
+    13:00 / 21:00 checks for an extra list on busy days); implies exact_only."""
     spot = get_spot_usd_per_ounce()
-    want_pm = jordan_now().hour >= 17
-    day = load_all().get(str(jordan_today()), {})
-    lt = day.get("_list")
-    if lt and (not want_pm or (lt[:2].isdigit() and int(lt[:2]) >= 17)):
+    min_time = "17:00" if jordan_now().hour >= 17 else None
+    lt = load_all().get(str(jordan_today()), {}).get("_list")
+    if lt and not newer and (not min_time or lt >= min_time):
         print(f"Today's exact syndicate list ({lt}) is already saved.")
         return "exact"
     near = None
@@ -471,17 +476,17 @@ def fetch_today(dry_run=False, exact_only=False):
         near = _read_source(url, parse, spot)
         if near:
             break
-    exact = read_syndicate_picture(spot, near, want_pm)
+    exact = read_syndicate_picture(spot, near, min_time, lt)
     if exact:
         list_time, prices = exact
         print(f"Using the syndicate's own {list_time} list.")
         if not dry_run:
             save_today([f"{k}={s}/{b}" for k, (s, b) in prices.items()], list_time)
         return "exact"
-    if exact_only or not near:
+    if exact_only or newer or not near:
         print("NOT saved.")
         return None
-    if not _approx_allowed(want_pm):
+    if not _approx_allowed(min_time is not None):
         print("Keeping the saved exact list.")
         return None
     if dry_run:
@@ -490,6 +495,11 @@ def fetch_today(dry_run=False, exact_only=False):
     print("Saving the website's list until the syndicate picture is out.")
     save_today([f"{k}={s}/{b}" for k, (s, b) in near.items() if k in (24, 21, 18)], None)
     return "approx"
+
+
+# How old a list may be and still be shown before today's is out (covers a
+# day off for the syndicate, e.g. a holiday).
+LAST_LIST_DAYS = 3
 
 
 def coin_from_spot(name, ounce_usd):
@@ -503,12 +513,20 @@ def coin_from_spot(name, ounce_usd):
 def todays_list(ounce_usd=None):
     """Returns {karat: {'sell':..,'buy':..,'derived':bool}} or None.
     With the live price, coins follow it (see COINS)."""
-    day = load_all().get(str(jordan_today()))
-    if not day:
-        return None
+    all_days = load_all()
+    day_key = str(jordan_today())
+    day = all_days.get(day_key)
+    if not day or not any(k.isdigit() for k in day):
+        # Before today's list (about 10:00) the last list still stands: the
+        # shops sell at yesterday's 17:00 list until the syndicate posts.
+        earlier = [d for d in all_days
+                   if d < day_key and any(k.isdigit() for k in all_days[d])
+                   and (jordan_today() - date.fromisoformat(d)).days <= LAST_LIST_DAYS]
+        if not earlier:
+            return None
+        day_key = max(earlier)
+        day = all_days[day_key]
     entered = {int(k): v for k, v in day.items() if k.isdigit()}
-    if not entered:
-        return None
     # Karats you didn't enter are worked out from the nearest one you did, by purity.
     ref = 21 if 21 in entered else max(entered)
     result = {}
@@ -537,6 +555,8 @@ def todays_list(ounce_usd=None):
                 "derived": True,
             }
     result["_saved_at"] = day.get("_saved_at", "?")
+    result["_date"] = day_key
+    result["_list"] = day.get("_list")
     return result
 
 
@@ -548,6 +568,9 @@ def show_prices():
 
     print(f"\nGold in Jordan — {jordan_now():%Y-%m-%d %H:%M}")
     if official:
+        if official["_date"] != str(jordan_today()):
+            print(f"Today's list is not out yet: showing the last syndicate list "
+                  f"({official['_date']} {official['_list'] or ''}).")
         print(f"Syndicate list saved at {official['_saved_at']} (* = worked out: karats "
               "from the gram prices, coins from the live price)")
     else:
@@ -590,7 +613,8 @@ def piece_cost(weight, karat, workmanship):
     official = todays_list()
     if official and karat in official:
         per_gram = official[karat]["sell"]
-        src = "today's syndicate sell price"
+        src = ("today's syndicate sell price" if official["_date"] == str(jordan_today())
+               else f"the last syndicate list, {official['_date']}")
     else:
         ounce = get_spot_usd_per_ounce()
         if not ounce:
@@ -634,6 +658,9 @@ def main():
     p.add_argument("--wait", type=int, default=0, metavar="MINUTES",
                    help="with --fetch: keep trying for up to MINUTES until "
                         "the syndicate's own list is saved")
+    p.add_argument("--newer", action="store_true",
+                   help="with --fetch: only look for a syndicate list newer "
+                        "than the saved one (an extra list on busy days)")
     p.add_argument("--exact-only", action="store_true",
                    help="with --fetch: save only the syndicate's own list "
                         "(read off its picture), never a website's")
@@ -643,7 +670,8 @@ def main():
         if args.wait and not args.dry_run:
             ok = fetch_until(args.wait, args.exact_only)
         else:
-            ok = fetch_today(dry_run=args.dry_run, exact_only=args.exact_only)
+            ok = fetch_today(dry_run=args.dry_run, exact_only=args.exact_only,
+                             newer=args.newer)
         if not ok or args.dry_run:
             sys.exit(0 if ok else 2)
     if args.set:
