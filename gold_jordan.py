@@ -341,10 +341,10 @@ def _ocr(path):
 def parse_syndicate_picture(text):
     """From the OCR text of one picture (several tesseract passes separated
     by '====='): (date or None, 'HH:MM' 24h or None, {karat: (sell, buy)}).
-    The date and time come from any pass; the prices from the first pass
-    that has all six numbers."""
+    The date and time come from any pass; the prices only when at least two
+    passes read the same six numbers (so one misread digit is never saved)."""
     page_date = list_time = None
-    prices = {}
+    seen = []
     for part in text.split("\n=====\n"):
         d = re.search(r"(20\d\d)\s*-\s*(\d\d)\s*-\s*(\d\d)", part)
         t = re.search(r"\b(\d{1,2}):(\d{2})\b", part)
@@ -363,9 +363,16 @@ def parse_syndicate_picture(text):
         # exactly 3 decimals are taken and they must end in "00".
         nums = [float(a + "." + b) for a, b in
                 re.findall(r"(?<![\d.])(\d{2,3})[.,](\d00)", part)]
-        if len(nums) == 6 and not prices:
-            for k, (a, b) in zip((24, 21, 18), (nums[0:2], nums[2:4], nums[4:6])):
-                prices[k] = (max(a, b), min(a, b))
+        if len(nums) == 6:
+            seen.append(tuple(nums))
+    prices = {}
+    agreed = [n for n in dict.fromkeys(seen) if seen.count(n) >= 2]
+    if len(agreed) == 1:
+        nums = agreed[0]
+        for k, (a, b) in zip((24, 21, 18), (nums[0:2], nums[2:4], nums[4:6])):
+            prices[k] = (max(a, b), min(a, b))
+    elif seen:
+        print(f"  passes did not agree: {seen}")
     return page_date, list_time, prices
 
 
