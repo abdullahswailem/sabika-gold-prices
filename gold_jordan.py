@@ -315,12 +315,18 @@ def _ocr(path):
     try:
         from PIL import Image, ImageOps
         img = Image.open(path).convert("L")
-        img = img.resize((img.width * 2, img.height * 2))
-        tmp = tempfile.NamedTemporaryFile(suffix=".png", delete=False).name
-        ImageOps.invert(img).save(tmp)
-        paths.append(tmp)
-    except Exception:
-        pass
+        big = img.resize((img.width * 3, img.height * 3), Image.LANCZOS)
+        # The prices are light (green / pink / white) on a dark-blue table:
+        # make every light pixel black and the rest white.
+        bw = big.point(lambda v: 0 if v > 110 else 255)
+        h = bw.height
+        for pic in (bw.crop((0, int(h * 0.45), bw.width, int(h * 0.82))),
+                    bw, ImageOps.invert(big)):
+            tmp = tempfile.NamedTemporaryFile(suffix=".png", delete=False).name
+            pic.save(tmp)
+            paths.append(tmp)
+    except Exception as e:
+        print(f"(no extra picture passes: {e})")
     texts = []
     for pth in paths:
         try:
@@ -333,37 +339,34 @@ def _ocr(path):
 
 
 def parse_syndicate_picture(text):
-    """From the OCR text of one picture: (date or None, 'HH:MM' 24h or None,
-    {karat: (sell, buy)}). Each tesseract pass is tried on its own."""
-    best = (None, None, {})
+    """From the OCR text of one picture (several tesseract passes separated
+    by '====='): (date or None, 'HH:MM' 24h or None, {karat: (sell, buy)}).
+    The date and time come from any pass; the prices from the first pass
+    that has all six numbers."""
+    page_date = list_time = None
+    prices = {}
     for part in text.split("\n=====\n"):
         d = re.search(r"(20\d\d)\s*-\s*(\d\d)\s*-\s*(\d\d)", part)
         t = re.search(r"\b(\d{1,2}):(\d{2})\b", part)
+        if d and not page_date:
+            try:
+                page_date = date(int(d.group(1)), int(d.group(2)), int(d.group(3)))
+            except ValueError:
+                pass
+        if t and not list_time:
+            h = int(t.group(1))
+            if h < 9:          # "05:00 م" is the afternoon list
+                h += 12
+            list_time = f"{h:02d}:{t.group(2)}"
         # Prices are printed with 3 decimals and the syndicate prices to 0.1
         # ("88.400"); a misread "88.4007" is the up arrow read as a 7, so
         # exactly 3 decimals are taken and they must end in "00".
         nums = [float(a + "." + b) for a, b in
                 re.findall(r"(?<![\d.])(\d{2,3})[.,](\d00)", part)]
-        page_date = list_time = None
-        if d:
-            try:
-                page_date = date(int(d.group(1)), int(d.group(2)), int(d.group(3)))
-            except ValueError:
-                pass
-        if t:
-            h = int(t.group(1))
-            if h < 9:          # "05:00 م" is the afternoon list
-                h += 12
-            list_time = f"{h:02d}:{t.group(2)}"
-        prices = {}
-        if len(nums) == 6:
+        if len(nums) == 6 and not prices:
             for k, (a, b) in zip((24, 21, 18), (nums[0:2], nums[2:4], nums[4:6])):
                 prices[k] = (max(a, b), min(a, b))
-        if prices and page_date and list_time:
-            return page_date, list_time, prices
-        if len(prices) > len(best[2]) or (not best[0] and page_date):
-            best = (page_date, list_time, prices)
-    return best
+    return page_date, list_time, prices
 
 
 def _picture_problems(prices, near):
