@@ -1,0 +1,42 @@
+name: Daily price report (beta week)
+
+# 22:40 Jordan time (19:40 UTC), after the last monitor run. Posts the day's
+# verdict as a GitHub issue (the owner gets an e-mail / GitHub app alert)
+# and adds a line to DAILY_REPORT.md. Until 2026-12-19 (LAST_DAY in monitor.py).
+on:
+  schedule:
+    - cron: "40 19 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Build and post the report
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          last=$(python3 -c "import re;print(re.search(r'LAST_DAY = \"(.+?)\"',open('monitor.py').read()).group(1))")
+          if [ "$(TZ=Asia/Amman date +%F)" \> "$last" ]; then echo "Week over."; exit 0; fi
+          python3 -I daily_report.py > report.md
+          gh issue create --title "$(head -1 report.md)" --body-file report.md
+
+      - name: Save the report line
+        run: |
+          git config user.name "gold-prices-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add DAILY_REPORT.md
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Daily report $(TZ=Asia/Amman date +%F)"
+          for i in 1 2 3; do git pull --rebase && git push && break; sleep 10; done
