@@ -4,10 +4,13 @@
 
 - **لا حسابات:** لا يطلب التطبيق تسجيل دخول ولا اسماً ولا بريداً إلكترونياً.
 - **ذهبك وصورك تبقى على هاتفك:** القطع التي تضيفها (الوزن، العيار، السعر، الملاحظات) والصور التي تلتقطها تُحفظ على جهازك فقط، ولا تُرسل إلى أي خادم. حذف التطبيق يحذفها.
-- **الأسعار:** يقرأ التطبيق قائمة الأسعار اليومية من GitHub وسعر الذهب العالمي من gold-api.com. هذه طلبات قراءة فقط ولا تحمل أي معلومات عنك (كأي موقع إنترنت، يرى الخادم عنوان IP).
-- **الإشعار اليومي:** إن فعّلته، يستخدم التطبيق Firebase Cloud Messaging من Google لإرسال إشعار يومي عند صدور تسعيرة النقابة (نحو الظهر). يُنشئ Firebase رمزاً للجهاز لإيصال الإشعار فقط. يمكنك إيقافه من الإعدادات.
-- **الكاميرا والصور:** تُستخدم فقط عندما تختار إضافة صورة لقطعة ذهب.
+- **الأسعار:** يقرأ التطبيق قائمة الأسعار اليومية من GitHub وسعر الذهب والفضة العالمي من gold-api.com. هذه طلبات قراءة فقط ولا تحمل أي معلومات عنك (كأي موقع إنترنت، يرى الخادم عنوان IP).
+- **الإشعار اليومي:** إن فعّلته، يستخدم التطبيق Firebase Cloud Messaging من Google لإرسال إشعار يومي عند صدور تسعيرة الذهب الجديدة (نحو الظهر). يُنشئ Firebase رمزاً للجهاز لإيصال الإشعار فقط. يمكنك إيقافه من الإعدادات.
+- **الكاميرا والصور:** تُستخدم فقط عندما تختار إضافة صورة لقطعة ذهب أو فضة.
+- **بصمة الوجه والإصبع:** إن فعّلت قفل «ذهبي»، يتحقق هاتفك من وجهك أو بصمتك أو رمزك، ويعرف التطبيق النتيجة فقط (نعم أو لا). لا يرى التطبيق بصمتك أو وجهك ولا يحفظهما.
 - **لا تتبّع ولا إعلانات ولا بيع للبيانات.**
+
+شروط الاستخدام: TERMS.md في هذا المستودع.
 
 للتواصل: عبر صفحة المشكلات (Issues) في هذا المستودع.
 
@@ -19,9 +22,12 @@ Last updated: 11 December 2026
 
 - **No accounts:** the app does not ask you to sign in, or for a name or email.
 - **Your gold and photos stay on your phone:** the pieces you add (weight, karat, price, notes) and their photos are stored only on your device and are never sent to a server. Deleting the app deletes them.
-- **Prices:** the app reads the daily price list from GitHub and the world gold price from gold-api.com. These are read-only requests that carry no information about you (like any website, the server sees your IP address).
-- **Daily notification:** if you turn it on, the app uses Google's Firebase Cloud Messaging to send one notification a day when the syndicate list is out (around noon). Firebase creates a device token only to deliver it. You can turn it off in Settings.
+- **Prices:** the app reads the daily price list from GitHub and the world gold and silver prices from gold-api.com. These are read-only requests that carry no information about you (like any website, the server sees your IP address).
+- **Daily notification:** if you turn it on, the app uses Google's Firebase Cloud Messaging to send one notification a day when the new gold list is out (around noon). Firebase creates a device token only to deliver it. You can turn it off in Settings.
 - **Camera and photos:** used only when you choose to add a photo of a piece.
+- **Face ID / fingerprint:** if you turn on the My Gold lock, your phone checks your face, fingerprint or passcode and the app only learns yes or no. The app never sees or stores your face or fingerprint.
 - **No tracking, no ads, no selling of data.**
+
+Terms of use: TERMS.md in this repository.
 
 Contact: through this repository's Issues page.

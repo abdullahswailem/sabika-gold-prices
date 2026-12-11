@@ -81,6 +81,24 @@ COINS = {
     "swiss":     ("Swiss ounce 24K   أونصة سويسري",    GRAMS_PER_OUNCE, 24, 0.0383, LIRA_BUY),
     "local":     ("Local ounce 24K   أونصة محلي",      GRAMS_PER_OUNCE, 24, 0.0178, LIRA_BUY),
 }
+# Silver: no published Jordanian list; live world price x purity + margins
+# (same as lib/core/constants.dart).
+SILVER_PURITIES = [999, 925, 900, 800]
+SILVER_SELL_MARGIN = 0.01
+SILVER_BUY_MARGIN = -0.01
+SILVER_URL = "https://api.gold-api.com/price/XAG"
+
+
+def silver_jod_per_gram(purity, ounce_usd):
+    return ounce_usd * USD_TO_JOD / GRAMS_PER_OUNCE * purity / 1000
+
+
+def silver_quote(purity, ounce_usd, grams=1):
+    """(sell, buy) in JOD for `grams` of silver of `purity`."""
+    world = silver_jod_per_gram(purity, ounce_usd) * grams
+    return world * (1 + SILVER_SELL_MARGIN), world * (1 + SILVER_BUY_MARGIN)
+
+
 DATA_FILE = Path(__file__).with_name("gold_daily_prices.json")
 
 

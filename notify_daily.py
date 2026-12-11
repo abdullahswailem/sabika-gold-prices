@@ -47,8 +47,8 @@ def build_messages(all_days, today):
         ar_t, en_t = "سبيكة الأردن · ارتفع الذهب اليوم 📈", "Sabika Jordan · Gold is up today 📈"
     else:
         ar_t, en_t = "سبيكة الأردن · انخفض الذهب اليوم 📉", "Sabika Jordan · Gold is down today 📉"
-    ar_b = "صدرت تسعيرة نقابة الصاغة. افتح التطبيق لترى الأسعار."
-    en_b = "The syndicate's new list is out. Open the app to see the prices."
+    ar_b = "صدرت تسعيرة الذهب الجديدة. افتح التطبيق لترى الأسعار."
+    en_b = "Today's new gold prices are out. Open the app to see them."
     return {"ar": (ar_t, ar_b), "en": (en_t, en_b)}, None
 
 
