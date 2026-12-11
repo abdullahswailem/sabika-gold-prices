@@ -292,6 +292,8 @@ def _read_source(url, parse, spot):
 # tesseract (OCR). The websites above only follow the list and drift 0.1-0.3
 # from it, so their numbers are used only until the picture is out.
 WAKEEL_RSS = "https://alwakeelnews.com/rss"
+# Local-economy section: every syndicate-list article of the week, newest first.
+WAKEEL_SECTION = "https://alwakeelnews.com/Section_69/%D8%A7%D9%82%D8%AA%D8%B5%D8%A7%D8%AF-%D9%85%D8%AD%D9%84%D9%8A"
 _WAKEEL_IMG = re.compile(
     r'<img[^>]+src="(https://(?:www\.)?alwakeelnews\.com/Content/Upload/Editor/[^"]+\.(?:jpe?g|png))"',
     re.I)
@@ -394,24 +396,46 @@ def _picture_problems(prices, near):
     return problems
 
 
+def _is_local_gold_title(t):
+    """Al-Wakeel titles vary: "انخفاض أسعار الذهب في الأردن الخميس",
+    "تعرف على أسعار الذهب محليا الخميس بعد صدور التسعيرة الثانية"..."""
+    return "الذهب" in t and "عالمي" not in t and (
+        "الأردن" in t or "الاردن" in t or "محلي" in t or "التسعيرة" in t)
+
+
+def _wakeel_links():
+    """Newest first: gold articles from the local-economy section page (it
+    keeps a week of them) and the RSS feed (only ~4 hours long)."""
+    import html as _html
+    links = []
+    try:
+        page = _get_text(WAKEEL_SECTION, tries=2)
+        for href, inner in re.findall(r'<a[^>]+href="(/Section_69/[^"]+)"[^>]*>(.*?)</a>', page, re.S):
+            title = _html.unescape(re.sub(r"<[^>]+>", "", inner)).strip()
+            if _is_local_gold_title(title):
+                links.append("https://alwakeelnews.com" + href)
+    except Exception as e:
+        print(f"Could not download the Al-Wakeel section page: {e}")
+    try:
+        rss = _get_text(WAKEEL_RSS)
+        for item in re.findall(r"<item>(.*?)</item>", rss, re.S):
+            title = re.search(r"<title>(.*?)</title>", item, re.S)
+            link = re.search(r"<link>\s*(.*?)\s*</link>", item, re.S)
+            if title and link and _is_local_gold_title(_html.unescape(title.group(1))):
+                links.insert(0, link.group(1).replace("<![CDATA[", "").replace("]]>", "").strip())
+    except Exception as e:
+        print(f"Could not download {WAKEEL_RSS}: {e}")
+    return list(dict.fromkeys(links))
+
+
 def read_syndicate_picture(spot, near=None, min_time=None, newer_than=None):
     """Returns (list_time, prices) of today's newest syndicate picture, or
     None. Only lists at or after min_time ('17:00') and after newer_than (the
     list already saved) count. On busy days the syndicate can post a third
     list, so the newest one wins."""
-    try:
-        rss = _get_text(WAKEEL_RSS)
-    except Exception as e:
-        print(f"Could not download {WAKEEL_RSS}: {e}")
-        return None
-    links = []
-    for item in re.findall(r"<item>(.*?)</item>", rss, re.S):
-        title = re.search(r"<title>(.*?)</title>", item, re.S)
-        link = re.search(r"<link>\s*(.*?)\s*</link>", item, re.S)
-        if title and link and "الذهب" in title.group(1) and "الأردن" in title.group(1):
-            links.append(link.group(1).replace("<![CDATA[", "").replace("]]>", "").strip())
+    links = _wakeel_links()
     if not links:
-        print("Al-Wakeel: no gold article in its feed yet.")
+        print("Al-Wakeel: no gold article yet.")
         return None
     import tempfile
     found = []
@@ -447,6 +471,21 @@ def read_syndicate_picture(spot, near=None, min_time=None, newer_than=None):
                 continue
             found.append((list_time, prices))
     return max(found, key=lambda f: f[0]) if found else None
+
+
+def _recent_exact_list():
+    """'2026-12-10 17:03' for the newest syndicate list of the last
+    LAST_LIST_DAYS days, or None."""
+    today = jordan_today()
+    for d, day in sorted(load_all().items(), reverse=True):
+        if day.get("_list") and (today - date.fromisoformat(d)).days <= LAST_LIST_DAYS:
+            return f"{d} {day['_list']}"
+    return None
+
+
+def no_list_today():
+    """The syndicate posts no list on Fridays."""
+    return jordan_today().weekday() == 4
 
 
 def _approx_allowed(want_pm):
@@ -485,6 +524,12 @@ def fetch_today(dry_run=False, exact_only=False, newer=False):
         return "exact"
     if exact_only or newer or not near:
         print("NOT saved.")
+        return None
+    last = _recent_exact_list()
+    if last:
+        # The shops keep selling at the last syndicate list until the next
+        # one; website numbers follow the world price and drift from it.
+        print(f"Keeping the syndicate's last list ({last}) until the next picture is out.")
         return None
     if not _approx_allowed(min_time is not None):
         print("Keeping the saved exact list.")
@@ -634,6 +679,9 @@ def fetch_until(minutes, exact_only=False):
     own list for this slot (10:00, or 17:00 after 17:00) is saved. A website
     list may be saved meanwhile (not with exact_only). Returns what fetch_today
     last returned ('exact' / 'approx' / None)."""
+    if no_list_today():
+        print("Friday: the syndicate posts no list today.")
+        return None
     deadline = time.time() + minutes * 60
     got = None
     while True:

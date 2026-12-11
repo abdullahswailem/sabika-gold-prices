@@ -72,9 +72,10 @@ jobs:
         run: |
           today=$(TZ=Asia/Amman date +%F)
           hour=$(TZ=Asia/Amman date +%H)
-          if ! python3 -c "import json,sys; sys.exit(0 if '$today' in json.load(open('gold_daily_prices.json')) else 1)"; then
+          if [ "$(TZ=Asia/Amman date +%u)" = "5" ]; then echo "Friday: no syndicate list."; exit 0; fi
+          if ! python3 -c "import json,sys; sys.exit(0 if json.load(open('gold_daily_prices.json')).get('$today',{}).get('_list') else 1)"; then
             if [ "$hour" -ge 13 ]; then
-              echo "::error::No checked list for $today yet. The app is showing prices from the world price. Check the list and add it by hand."
+              echo "::error::No syndicate picture read for $today yet. The app is showing the last list. Check Al-Wakeel's local-economy section."
               exit 1
             fi
             echo "No list for $today yet; a later run will try again."
