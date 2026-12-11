@@ -1,0 +1,18 @@
+# Price monitor (beta week 2026-12-12 .. 12-19)
+
+Written by `monitor.py` (GitHub Action `monitor.yml`, every ~2 h, laptop
+not needed). One line per run, Jordan time. Prices JOD/g, sell/buy.
+
+- **App shows** = the hosted list the app downloads (`date list-time`;
+  `web` = a website's numbers, not the syndicate picture).
+- **saghah / daily** = 21K on saghah.com and gold-price-daily.com.
+- **Follow 21K** = the shown 21K sell moved by the world price since the
+  monitor first saw that list (a test of "follow the market between lists").
+- **24K vs world** = app 24K sell above the live world price (normal ~+3..5%).
+- ✅ fine · ⚠️ small gap (≥0.3) or late afternoon list · ❌ alarm (GitHub
+  emails the owner): no list by 13:00, or app ≥1.0 off both websites,
+  or the hosted file not loading.
+
+| Time | App shows | 21K | 24K | 18K | Follow 21K | saghah 21K | daily 21K | Ounce $ | 24K vs world | Check |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 12-11 Fri 19:21 | 2026-12-10 17:03 | 77.6/74.3 | 89.2/85.5 | 68.7/63.1 | 77.6 | 76.1/72.8 | 75.9/72.6 | 3713 | +5.4% | ⚠️ 21K +1.5 vs saghah; 21K +1.7 vs daily |
