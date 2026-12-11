@@ -1,0 +1,47 @@
+name: Price monitor (beta week)
+
+# Every 2 hours 08:15-22:15 Jordan time (UTC+3), plus 10:50 and 17:50 just
+# after the syndicate lists. Adds one line to MONITOR.md. Runs on GitHub, so
+# the owner's laptop can be off. Fails (GitHub emails the owner) only on a
+# real problem: see monitor.py. Stops by itself after LAST_DAY in monitor.py.
+on:
+  schedule:
+    - cron: "15 5-19/2 * * *"
+    - cron: "50 7,14 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Compare the app with the shop websites
+        id: mon
+        run: |
+          set +e
+          python3 -I monitor.py
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+
+      - name: Save the log line
+        run: |
+          git config user.name "gold-prices-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add MONITOR.md monitor_state.json 2>/dev/null || true
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Monitor $(TZ=Asia/Amman date '+%F %H:%M')"
+          for i in 1 2 3; do git pull --rebase && git push && break; sleep 10; done
+
+      - name: Alarm
+        if: steps.mon.outputs.code != '0'
+        run: |
+          echo "::error::Price problem: see the last line of MONITOR.md"
+          exit 1
