@@ -87,6 +87,15 @@ SILVER_PURITIES = [999, 925, 900, 800]
 SILVER_SELL_MARGIN = 0.01
 SILVER_BUY_MARGIN = -0.01
 SILVER_URL = "https://api.gold-api.com/price/XAG"
+# Branded 999 bars: grams, sell mark-up over world (ESTIMATES, 2026-12-11;
+# same as silverBars in lib/core/constants.dart). Buy-back: SILVER_BAR_BUY_MARGIN.
+SILVER_BARS = {
+    "swissOunce": (GRAMS_PER_OUNCE, 0.18),
+    "uaeOunce": (GRAMS_PER_OUNCE, 0.12),
+    "swissKilo": (1000, 0.10),
+    "uaeKilo": (1000, 0.08),
+}
+SILVER_BAR_BUY_MARGIN = -0.01
 
 
 def silver_jod_per_gram(purity, ounce_usd):
@@ -97,6 +106,13 @@ def silver_quote(purity, ounce_usd, grams=1):
     """(sell, buy) in JOD for `grams` of silver of `purity`."""
     world = silver_jod_per_gram(purity, ounce_usd) * grams
     return world * (1 + SILVER_SELL_MARGIN), world * (1 + SILVER_BUY_MARGIN)
+
+
+def silver_bar_quote(bar_id, ounce_usd):
+    """(sell, buy) in JOD for one branded 999 silver bar."""
+    grams, sell_margin = SILVER_BARS[bar_id]
+    world = silver_jod_per_gram(999, ounce_usd) * grams
+    return world * (1 + sell_margin), world * (1 + SILVER_BAR_BUY_MARGIN)
 
 
 DATA_FILE = Path(__file__).with_name("gold_daily_prices.json")
