@@ -543,11 +543,12 @@ def fetch_today(dry_run=False, exact_only=False, newer=False):
     if lt and not newer and (not min_time or lt >= min_time):
         print(f"Today's exact syndicate list ({lt}) is already saved.")
         return "exact"
-    near = None
+    near = near_url = None
     for url, parse in ((SAGHAH_URL, parse_saghah_page),
                        (FETCH_URL, parse_list_page)):
         near = _read_source(url, parse, spot)
         if near:
+            near_url = url
             break
     exact = read_syndicate_picture(spot, near, min_time, lt)
     if exact:
@@ -560,6 +561,8 @@ def fetch_today(dry_run=False, exact_only=False, newer=False):
         print("NOT saved.")
         return None
     last = _recent_exact_list()
+    if last and _bridge_ok(near, near_url):
+        last = None   # saghah already shows the new list: use it until the picture
     if last:
         # The shops keep selling at the last syndicate list until the next
         # one; website numbers follow the world price and drift from it.
@@ -574,6 +577,26 @@ def fetch_today(dry_run=False, exact_only=False, newer=False):
     print("Saving the website's list until the syndicate picture is out.")
     save_today([f"{k}={s}/{b}" for k, (s, b) in near.items() if k in (24, 21, 18)], None)
     return "approx"
+
+
+def _bridge_ok(near, url):
+    """Between a list's time (10:00 / 17:00) and Al-Wakeel's picture (10-70 min
+    later; 71 min on 2026-12-12) the app would show the previous list. saghah
+    copies the syndicate's list (exact on 12-08 and 12-12, 0.1 off once), so
+    its dated-today numbers are shown meanwhile, but only on a list day, from
+    10:00, and only when they differ from the list being shown (so it really
+    has the new list). gold-price-daily follows the world price: never used."""
+    if url != SAGHAH_URL or no_list_today() or jordan_now().hour < 10:
+        return False
+    shown = todays_list() or {}
+    same = all(k in shown and abs(shown[k]["sell"] - near[k][0]) < 0.05
+               and abs((shown[k]["buy"] or 0) - near[k][1]) < 0.05
+               for k in (24, 21, 18) if k in near)
+    if same:
+        print("saghah still shows the current list; nothing new.")
+        return False
+    print("saghah shows a new list; using it until the syndicate picture is out.")
+    return True
 
 
 # How old a list may be and still be shown before today's is out (covers a

@@ -56,17 +56,33 @@ jobs:
         run: ./.github/commit-prices.sh
 
       # 2) Keep checking every 2 minutes for up to 60 minutes until the
-      #    syndicate's picture is out (Al-Wakeel posts it 10-50 min after
-      #    10:00 / 17:00), then save its exact numbers over the website's.
-      - name: Wait for the syndicate's own list
+      #    syndicate's picture is out (Al-Wakeel posts it 10-70 min after
+      #    10:00 / 17:00). Meanwhile, once saghah.com shows the new list
+      #    (dated today, different from the shown one), it is saved and
+      #    pushed at once, so the app doesn't keep the old list for an hour
+      #    (2026-12-12: picture only at 11:11). The picture then replaces it.
+      - name: Wait for the syndicate's own list (commit each change)
         run: |
-          set +e
-          python3 -I gold_jordan.py --fetch --exact-only --wait 60
-          code=$?
-          if [ "$code" -ne 0 ] && [ "$code" -ne 2 ]; then exit "$code"; fi
-
-      - name: Commit if changed
-        run: ./.github/commit-prices.sh
+          for i in $(seq 1 30); do
+            set +e
+            python3 -I gold_jordan.py --fetch
+            code=$?
+            set -e
+            if [ "$code" -ne 0 ] && [ "$code" -ne 2 ]; then exit "$code"; fi
+            ./.github/commit-prices.sh
+            if python3 -c "
+          import json,sys
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+          n=datetime.now(ZoneInfo('Asia/Amman'))
+          lt=json.load(open('gold_daily_prices.json')).get(n.strftime('%F'),{}).get('_list') or ''
+          sys.exit(0 if lt and (n.hour<17 or lt>='17') else 1)"; then
+              echo "Exact list saved."; break
+            fi
+            if [ "$(TZ=Asia/Amman date +%u)" = "5" ]; then echo "Friday."; break; fi
+            echo "Not the picture yet; trying again in 2 minutes."
+            sleep 120
+          done
 
       - name: Alert if there is still no list late in the day
         run: |
