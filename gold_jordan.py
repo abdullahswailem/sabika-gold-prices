@@ -70,6 +70,14 @@ KARATS = [24, 22, 21, 18, 14]
 # Rashadi 7 g 533 sell / 522 buy, English 8 g 609, local ounce 2725, Swiss
 # ounce 2780. A price entered with --set wins; with no live price, weight x
 # the syndicate gram price is used. Same table as lib/models/coin.dart.
+# Since 2026-12-14: the syndicate's list also gives liras (seen on Roya
+# News' gold page, gold-jordan.com, "matching the syndicate"): buy = weight
+# x that day's gram buy price, sell = weight x gram sell + 5 JOD. Exact on
+# 2026-12-12 (21K 76.5/73.2 -> Rashadi 540.5/512.4) and 2026-12-14 (76.1/72.8
+# -> Rashadi 537.7/509.6, English 613.8/582.4). So with a list, liras use
+# that rule (LIRA_FEE); the live-price margins below are only for days with
+# no list, and for the ounces (not on the list).
+LIRA_FEE = 5.0
 LIRA_SELL, LIRA_BUY = 0.0107, -0.010
 COINS = {
     "rashadi24": ("Rashadi lira 24K  ليرة رشادي",      7.0, 24, LIRA_SELL, LIRA_BUY),
@@ -642,11 +650,19 @@ def todays_list(ounce_usd=None):
                 "buy": r["buy"] * k / ref if r["buy"] else None,
                 "derived": True,
             }
-    # Coins: the price you entered, else the live world price with the shop's
+    # Coins: the price you entered; liras: weight x the list's gram price
+    # (+ LIRA_FEE when selling); ounces: the live world price with the shop's
     # margins, else weight x that karat's price per gram.
     for name, (_, grams, karat, _, _) in COINS.items():
         if name in day:
             result[name] = {**day[name], "derived": False}
+        elif name.startswith(("rashadi", "english")):
+            g = result[karat]
+            result[name] = {
+                "sell": g["sell"] * grams + LIRA_FEE,
+                "buy": g["buy"] * grams if g["buy"] else None,
+                "derived": True,
+            }
         elif ounce_usd:
             result[name] = coin_from_spot(name, ounce_usd)
         else:
