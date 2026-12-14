@@ -161,6 +161,19 @@ def load_all():
     return {}
 
 
+def add_liras(day, skip=()):
+    """Write the liras into the saved day (weight x gram, + LIRA_FEE when
+    selling), so apps already installed, which only read prices from the
+    file, show the syndicate's lira prices without a new build. A lira typed
+    with --set in the same call (skip) is kept."""
+    for name, (_, grams, karat, _, _) in COINS.items():
+        g = day.get(str(karat))
+        if not name.startswith(("rashadi", "english")) or name in skip or not g:
+            continue
+        day[name] = {"sell": round(g["sell"] * grams + LIRA_FEE, 2),
+                     "buy": round(g["buy"] * grams, 2) if g.get("buy") else None}
+
+
 def save_today(entries, list_time="by hand"):
     """entries like ['21=74.8/71.5', '24=86'].
     list_time: the syndicate list these are ('10:00', '17:00') when they are
@@ -179,6 +192,8 @@ def save_today(entries, list_time="by hand"):
         except ValueError:
             sys.exit(f"Can't read '{e}'. Use the form 21=74.8/71.5, 24=86 or swiss=2700/2580 "
                      f"(coins: {', '.join(COINS)})")
+    set_now = {e.split("=")[0].strip().lower() for e in entries}
+    add_liras(today, skip=set_now)
     today["_saved_at"] = jordan_now().strftime("%H:%M")
     if list_time == "by hand":
         list_time = "17:00" if jordan_now().hour >= 17 else "10:00"
