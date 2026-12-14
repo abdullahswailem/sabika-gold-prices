@@ -18,29 +18,36 @@ OUT = HERE / "DAILY_REPORT.md"
 
 
 def main():
+    # GitHub often starts the 22:40 run hours late (11:11 next day on
+    # 2026-12-13), so before 20:00 the report is about yesterday.
+    from datetime import timedelta
     now = g.jordan_now()
+    if now.hour < 20:
+        now = (now - timedelta(days=1)).replace(hour=23, minute=59)
+    day = now.date()
     tag = f"{now:%m-%d}"
     rows = [l for l in LOG.read_text(encoding="utf-8").splitlines()
             if l.startswith(f"| {tag} ")]
-    friday = g.no_list_today()
+    friday = day.weekday() == 4
     cells = [[c.strip() for c in r.strip("|").split("|")] for r in rows]
     bad = [c for c in cells if c[-1].startswith("❌")]
     warn = [c for c in cells if c[-1].startswith("⚠️")]
-    lists = sorted({c[1] for c in cells if c[1].startswith(str(g.jordan_today()))})
+    # The day's lists come from the saved file, not from the monitor lines
+    # (GitHub skips monitor runs, which gave a false ❌ on 2026-12-13).
+    saved = g.load_all().get(str(day), {})
+    lists = [f"{day} {saved['_list']}"] if saved.get("_list") else []
 
     gaps = []
     for c in cells:
         gaps += [float(x) for x in re.findall(r"21K ([+-][\d.]+) vs", c[-1])]
     worst = max(gaps, key=abs) if gaps else 0.0
 
-    if not rows:
-        verdict = "⚠️ No monitor runs today (GitHub skipped them)"
-    elif bad:
+    if bad:
         verdict = f"❌ Needs a look: {len(bad)} alarm(s)"
     elif not friday and not lists:
         verdict = "❌ No syndicate list saved today"
     else:
-        verdict = "✅ On track"
+        verdict = "✅ On track" + ("" if rows else " (no monitor runs: GitHub skipped them)")
 
     title = f"Daily price report {now:%a %Y-%m-%d}: {verdict}"
     body = [title, "",

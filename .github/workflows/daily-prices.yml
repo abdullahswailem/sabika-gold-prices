@@ -84,6 +84,20 @@ jobs:
             sleep 120
           done
 
+      # The monitor's own schedule is often skipped by GitHub; this workflow
+      # is started on time by cron-job.org, so log a monitor line here too.
+      - name: Monitor line (beta week)
+        continue-on-error: true
+        run: |
+          python3 -I monitor.py || true
+          git config user.name "gold-prices-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add MONITOR.md monitor_state.json 2>/dev/null || true
+          if ! git diff --cached --quiet; then
+            git commit -m "Monitor $(TZ=Asia/Amman date '+%F %H:%M')"
+            for i in 1 2 3; do git pull --rebase && git push && break; sleep 10; done
+          fi
+
       - name: Alert if there is still no list late in the day
         run: |
           today=$(TZ=Asia/Amman date +%F)
