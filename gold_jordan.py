@@ -533,6 +533,76 @@ def read_syndicate_picture(spot, near=None, min_time=None, newer_than=None):
     return max(found, key=lambda f: f[0]) if found else None
 
 
+# Roya News (royanews.com) writes an article for every syndicate list, with
+# its 24/21/18 table in text, "according to the list of the syndicate", 7-17
+# minutes after it is out (10:07, 18:09 on 2026-12-14; 10:17 on 12-15).
+# Al-Wakeel's picture came at 11:11 on 12-12 and never on 12-15. So Roya is
+# read first; the picture stays as the second source. Same checks for both.
+ROYA_FEED = "https://royanews.com/category/economy/feed/"
+
+
+def parse_roya_article(page):
+    """{karat: (sell, buy)} from a Roya gold article's table, or {} when the
+    page doesn't say the prices are the syndicate's list."""
+    text = re.sub(r"<[^>]+>", " ", page)
+    text = re.sub(r"\s+", " ", text)
+    if "النقابة" not in text:
+        return {}
+    prices = {}
+    for k, sell, buy in re.findall(r"عيار (24|21|18) (\d{2,3}\.\d{1,2}) (\d{2,3}\.\d{1,2})", text):
+        prices.setdefault(int(k), (float(sell), float(buy)))
+    return prices
+
+
+def read_roya(spot, near=None, min_time=None, newer_than=None):
+    """Returns (list_time, prices) of today's newest list in Roya's feed, or
+    None. 'الصباحية' = 10:00, 'المسائية' = 17:00, other lists = the time the
+    article was posted."""
+    from email.utils import parsedate_to_datetime
+    try:
+        feed = _get_text(ROYA_FEED, tries=2)
+    except Exception as e:
+        print(f"Roya: could not download the feed: {e}")
+        return None
+    found = []
+    for item in re.findall(r"<item>(.*?)</item>", feed, re.S):
+        title = re.search(r"<title>(.*?)</title>", item, re.S)
+        link = re.search(r"<link>(.*?)</link>", item, re.S)
+        pub = re.search(r"<pubDate>(.*?)</pubDate>", item)
+        if not (title and link and pub):
+            continue
+        title = title.group(1)
+        if "الذهب" not in title or "الأردن" not in title or "عيار" not in title:
+            continue
+        when = parsedate_to_datetime(pub.group(1)).astimezone(JORDAN_TZ)
+        if when.date() != jordan_today():
+            continue
+        if "الصباحية" in title:
+            list_time = "10:00"
+        elif "المسائية" in title:
+            list_time = "17:00"
+        else:
+            list_time = when.strftime("%H:%M")
+        if (min_time and list_time < min_time) or (newer_than and list_time <= newer_than):
+            continue
+        try:
+            prices = parse_roya_article(_get_text(link.group(1).strip(), tries=2))
+        except Exception as e:
+            print(f"Roya: could not download the article: {e}")
+            continue
+        print(f"Roya article {when:%H:%M} ({list_time} list):")
+        for k in sorted(prices, reverse=True):
+            print(f"  {k}K  sell {prices[k][0]:.2f}  buy {prices[k][1]:.2f}")
+        problems = check_list(when.date(), prices, spot) + _picture_problems(prices, near)
+        if problems:
+            print("  NOT used:")
+            for pr in problems:
+                print(f"    - {pr}")
+            continue
+        found.append((list_time, prices))
+    return max(found, key=lambda f: f[0]) if found else None
+
+
 def _recent_exact_list():
     """'2026-12-10 17:03' for the newest syndicate list of the last
     LAST_LIST_DAYS days, or None."""
@@ -576,7 +646,11 @@ def fetch_today(dry_run=False, exact_only=False, newer=False):
         if near:
             near_url = url
             break
-    exact = read_syndicate_picture(spot, near, min_time, lt)
+    exact = read_roya(spot, near, min_time, lt)
+    if not exact or newer:
+        have = exact[0] if exact else lt
+        pic = read_syndicate_picture(spot, near, min_time, have)
+        exact = max([x for x in (exact, pic) if x], key=lambda f: f[0], default=None)
     if exact:
         list_time, prices = exact
         print(f"Using the syndicate's own {list_time} list.")
