@@ -174,7 +174,7 @@ def add_liras(day, skip=()):
                      "buy": round(g["buy"] * grams, 2) if g.get("buy") else None}
 
 
-def save_today(entries, list_time="by hand"):
+def save_today(entries, list_time="by hand", bridge=None):
     """entries like ['21=74.8/71.5', '24=86'].
     list_time: the syndicate list these are ('10:00', '17:00') when they are
     its exact numbers (read off its picture, or typed by hand), or None when
@@ -199,8 +199,11 @@ def save_today(entries, list_time="by hand"):
         list_time = "17:00" if jordan_now().hour >= 17 else "10:00"
     if list_time:
         today["_list"] = list_time
+        today.pop("_bridge", None)
     else:
         today.pop("_list", None)
+        if bridge:
+            today["_bridge"] = bridge   # see _bridge_ok
     all_days[str(jordan_today())] = today
     DATA_FILE.write_text(json.dumps(all_days, indent=2, ensure_ascii=False), encoding="utf-8")
     print(f"Saved today's list ({jordan_today()}).")
@@ -598,7 +601,8 @@ def fetch_today(dry_run=False, exact_only=False, newer=False):
         print("Website list looks right (dry run, not saved).")
         return "approx"
     print("Saving the website's list until the syndicate picture is out.")
-    save_today([f"{k}={s}/{b}" for k, (s, b) in near.items() if k in (24, 21, 18)], None)
+    save_today([f"{k}={s}/{b}" for k, (s, b) in near.items() if k in (24, 21, 18)], None,
+               bridge="17:00" if jordan_now().hour >= 17 else "10:00")
     return "approx"
 
 
@@ -610,6 +614,13 @@ def _bridge_ok(near, url):
     10:00, and only when they differ from the list being shown (so it really
     has the new list). gold-price-daily follows the world price: never used."""
     if url != SAGHAH_URL or no_list_today() or jordan_now().hour < 10:
+        return False
+    # Only the first new numbers of a slot: saghah posts the list exactly,
+    # then drifts with the world price (2026-12-15: 75.8 at 10:05, 76.0 at
+    # 10:30). So once the bridge saved this slot, keep it until the picture.
+    slot = "17:00" if jordan_now().hour >= 17 else "10:00"
+    if load_all().get(str(jordan_today()), {}).get("_bridge") == slot:
+        print(f"Keeping saghah's first {slot} numbers until the picture is out.")
         return False
     shown = todays_list() or {}
     same = all(k in shown and abs(shown[k]["sell"] - near[k][0]) < 0.05
