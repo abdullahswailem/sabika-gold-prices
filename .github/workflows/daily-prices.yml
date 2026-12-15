@@ -104,6 +104,11 @@ jobs:
           hour=$(TZ=Asia/Amman date +%H)
           if [ "$(TZ=Asia/Amman date +%u)" = "5" ]; then echo "Friday: no syndicate list."; exit 0; fi
           if ! python3 -c "import json,sys; sys.exit(0 if json.load(open('gold_daily_prices.json')).get('$today',{}).get('_list') else 1)"; then
+            # saghah's first numbers are shown (bridge): warn, no e-mail.
+            if python3 -c "import json,sys; sys.exit(0 if json.load(open('gold_daily_prices.json')).get('$today',{}).get('_bridge') else 1)"; then
+              echo "::warning::No syndicate picture for $today yet; the app shows saghah's first numbers of the list."
+              exit 0
+            fi
             if [ "$hour" -ge 13 ]; then
               echo "::error::No syndicate picture read for $today yet. The app is showing the last list. Check Al-Wakeel's local-economy section."
               exit 1

@@ -34,12 +34,17 @@ def build_messages(all_days, today):
     """Only says whether gold is up, down or steady against the previous
     syndicate list: no numbers (the app shows them, always matching)."""
     day = all_days.get(today)
-    if not day or _sell(day, 21) is None or not day.get("_list"):
+    if not day or _sell(day, 21) is None or not (day.get("_list") or day.get("_bridge")):
         return None, "today's syndicate picture is not read yet"
     exact = [d for d in all_days if d < today and _sell(all_days[d], 21) is not None
              and all_days[d].get("_list")]
     earlier = exact or [d for d in all_days if d < today and _sell(all_days[d], 21) is not None]
     diff = _sell(day, 21) - _sell(all_days[max(earlier)], 21) if earlier else 0.0
+    # No picture yet (Al-Wakeel skipped 2026-12-15), but saghah's first
+    # numbers of the 10:00 list are saved (`_bridge`): they can be 0.1 off,
+    # so use them only when the move is clearly up or down.
+    if not day.get("_list") and abs(diff) < 0.15:
+        return None, "only saghah's numbers and the move is too small to be sure"
 
     if abs(diff) < 0.005:
         ar_t, en_t = "سبيكة الأردن · الذهب ثابت اليوم", "Sabika Jordan · Gold is steady today"
