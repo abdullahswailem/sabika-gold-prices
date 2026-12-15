@@ -647,6 +647,10 @@ def fetch_today(dry_run=False, exact_only=False, newer=False):
             near_url = url
             break
     exact = read_roya(spot, near, min_time, lt)
+    if not exact and min_time and not lt:
+        # After 17:00 with no exact list saved today: today's 10:00 list
+        # still counts (the 17:00 one is often the same and then not posted).
+        exact = read_roya(spot, near, None, None)
     if not exact or newer:
         have = exact[0] if exact else lt
         pic = read_syndicate_picture(spot, near, min_time, have)
@@ -687,8 +691,11 @@ def _bridge_ok(near, url):
     its dated-today numbers are shown meanwhile, but only on a list day, from
     10:00, and only when they differ from the list being shown (so it really
     has the new list). gold-price-daily follows the world price: never used."""
-    if url != SAGHAH_URL or no_list_today() or jordan_now().hour < 10:
+    if url != SAGHAH_URL or no_list_today() or not 10 <= jordan_now().hour < 17:
         return False
+    # Morning only: when the 17:00 list is the same as the 10:00 one, saghah
+    # just drifts with the world price, which looks like a "new" list (it
+    # saved 75.5 on 2026-12-15 while the 17:00 list stayed 75.8).
     # Only the first new numbers of a slot: saghah posts the list exactly,
     # then drifts with the world price (2026-12-15: 75.8 at 10:05, 76.0 at
     # 10:30). So once the bridge saved this slot, keep it until the picture.
