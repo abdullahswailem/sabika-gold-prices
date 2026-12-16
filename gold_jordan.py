@@ -2,14 +2,13 @@
 """
 Gold price in Jordan (JOD per gram).
 
-Shops in Jordan use the official daily price list from the jewellers'
-syndicate (نقابة أصحاب محلات تجارة وصياغة الحلي والمجوهرات). The syndicate
-has no API, so you enter that day's list once and the script keeps it
+Shops in Jordan use a daily price list published by others. It has no API,
+so you enter that day's list once and the script keeps it
 for the rest of the day. It also shows the live spot price so you can
 see how far the market has moved since the list came out.
 
 Usage:
-    # Save today's syndicate list (sell/buy). Enter only the karats you have.
+    # Save today's list (sell/buy). Enter only the karats you have.
     python gold_jordan.py --set 21=74.8/71.5 24=86 18=66.5
 
     # Liras are worked out from the gram prices automatically. To override a
@@ -23,7 +22,7 @@ Usage:
     # Cost of a piece: 8.5 g of 21K with 3 JOD/g workmanship
     python gold_jordan.py --weight 8.5 --karat 21 --workmanship 3
 
-    # Read today's syndicate list from a website that republishes it and save
+    # Read today's list from a website that republishes it and save
     # it. Refuses the list if it is not dated today or does not look right
     # next to the live price. Exit code 0 = saved, 2 = not saved.
     python gold_jordan.py --fetch
@@ -64,14 +63,14 @@ KARATS = [24, 22, 21, 18, 14]
 
 # Coins and ounces: name -> (label, gold weight in grams, karat,
 #                            sell margin, buy margin).
-# Coins are not on the syndicate's list. Shops price them from the live world
+# Coins are not on the daily list. Shops price them from the live world
 # price of that karat, a little over it when they sell and under it when they
 # buy back. Worked out from a shop's list on 2026-12-08 (world 21K 75.33/g):
 # Rashadi 7 g 533 sell / 522 buy, English 8 g 609, local ounce 2725, Swiss
 # ounce 2780. A price entered with --set wins; with no live price, weight x
-# the syndicate gram price is used. Same table as lib/models/coin.dart.
-# Since 2026-12-14: the syndicate's list also gives liras (seen on Roya
-# News' gold page, gold-jordan.com, "matching the syndicate"): buy = weight
+# the list gram price is used. Same table as lib/models/coin.dart.
+# Since 2026-12-14: the daily list also gives liras (seen on Roya
+# News' gold page, gold-jordan.com, "matching the list"): buy = weight
 # x that day's gram buy price, sell = weight x gram sell + 5 JOD. Exact on
 # 2026-12-12 (21K 76.5/73.2 -> Rashadi 540.5/512.4) and 2026-12-14 (76.1/72.8
 # -> Rashadi 537.7/509.6, English 613.8/582.4). So with a list, liras use
@@ -153,7 +152,7 @@ def spot_jod_per_gram(karat, ounce_usd):
     return ounce_usd * USD_TO_JOD / GRAMS_PER_OUNCE * karat / 24
 
 
-# ---------- saved daily syndicate list ----------
+# ---------- saved daily list ----------
 
 def load_all():
     if DATA_FILE.exists():
@@ -164,7 +163,7 @@ def load_all():
 def add_liras(day, skip=()):
     """Write the liras into the saved day (weight x gram, + LIRA_FEE when
     selling), so apps already installed, which only read prices from the
-    file, show the syndicate's lira prices without a new build. A lira typed
+    file, show the list's lira prices without a new build. A lira typed
     with --set in the same call (skip) is kept."""
     for name, (_, grams, karat, _, _) in COINS.items():
         g = day.get(str(karat))
@@ -176,7 +175,7 @@ def add_liras(day, skip=()):
 
 def save_today(entries, list_time="by hand", bridge=None):
     """entries like ['21=74.8/71.5', '24=86'].
-    list_time: the syndicate list these are ('10:00', '17:00') when they are
+    list_time: the daily list these are ('10:00', '17:00') when they are
     its exact numbers (read off its picture, or typed by hand), or None when
     they come from a website that only follows it (see _approx_allowed)."""
     all_days = load_all()
@@ -211,10 +210,10 @@ def save_today(entries, list_time="by hand", bridge=None):
 
 # ---------- fetch the list from a website ----------
 
-# Sites that republish the syndicate list with its update date, best first.
-# saghah.com copies the syndicate list exactly. gold-price-daily.com moves
+# Sites that republish the daily list with its update date, best first.
+# saghah.com copies the daily list exactly. gold-price-daily.com moves
 # its numbers with the market during the day (on 2026-12-08 at 17:30 it had
-# 21K at 77.4 when the syndicate's 17:00 list said 77.3), so it is only a
+# 21K at 77.4 when the 17:00 list said 77.3), so it is only a
 # backup. Check that a site allows this use before publishing its numbers.
 SAGHAH_URL = "https://saghah.com/prices"
 FETCH_URL = "https://gold-price-daily.com/gold-jo/"
@@ -227,7 +226,7 @@ AR_MONTHS = {
     "كانون الأول": 12, "كانون الاول": 12,
 }
 
-# The syndicate's 24K sell price is normally a few % above the world price.
+# The list's 24K sell price is normally a few % above the world price.
 # Outside this band the list is probably old or misread, so it is refused.
 PREMIUM_MIN, PREMIUM_MAX = -1.0, 8.0
 
@@ -294,7 +293,7 @@ def parse_list_page(page):
 def check_list(page_date, prices, spot_ounce):
     """Returns a list of problems; empty means the list looks right."""
     problems = []
-    # The syndicate publishes about 10:00. Before 09:00 the page already
+    # The daily list comes out about 10:00. Before 09:00 the page already
     # carries today's date but still shows yesterday's numbers (seen on
     # 2026-12-07 when GitHub ran a late run after midnight), so refuse it.
     if jordan_now().hour < 9:
@@ -342,9 +341,9 @@ def _read_source(url, parse, spot):
     return prices
 
 
-# ---------- the syndicate's own picture ----------
+# ---------- the list's own picture ----------
 
-# The syndicate posts its list only as a picture (Facebook / WhatsApp). The
+# The daily list is posted only as a picture. The
 # news site Al-Wakeel republishes that same picture in an article about 10-50
 # minutes after each list (10:46 and 17:10 on 2026-12-08/09). The picture
 # always has the same layout: the date (2026-12-09), the time (10:00 / 05:00)
@@ -352,7 +351,7 @@ def _read_source(url, parse, spot):
 # tesseract (OCR). The websites above only follow the list and drift 0.1-0.3
 # from it, so their numbers are used only until the picture is out.
 WAKEEL_RSS = "https://alwakeelnews.com/rss"
-# Local-economy section: every syndicate-list article of the week, newest first.
+# Local-economy section: every daily-list article of the week, newest first.
 WAKEEL_SECTION = "https://alwakeelnews.com/Section_69/%D8%A7%D9%82%D8%AA%D8%B5%D8%A7%D8%AF-%D9%85%D8%AD%D9%84%D9%8A"
 _WAKEEL_IMG = re.compile(
     r'<img[^>]+src="(https://(?:www\.)?alwakeelnews\.com/Content/Upload/Editor/[^"]+\.(?:jpe?g|png))"',
@@ -371,7 +370,7 @@ def _ocr(path):
     Pillow is installed."""
     import shutil, subprocess, tempfile
     if not shutil.which("tesseract"):
-        print("tesseract is not installed; can't read the syndicate picture.")
+        print("tesseract is not installed; can't read the list picture.")
         return ""
     paths = [path]
     try:
@@ -400,7 +399,7 @@ def _ocr(path):
     return "\n=====\n".join(texts)
 
 
-def parse_syndicate_picture(text):
+def parse_list_picture(text):
     """From the OCR text of one picture (several tesseract passes separated
     by '====='): (date or None, 'HH:MM' 24h or None, {karat: (sell, buy)}).
     The date and time come from any pass; the prices only when at least two
@@ -420,7 +419,7 @@ def parse_syndicate_picture(text):
             if h < 9:          # "05:00 م" is the afternoon list
                 h += 12
             list_time = f"{h:02d}:{t.group(2)}"
-        # Prices are printed with 3 decimals and the syndicate prices to 0.1
+        # Prices are printed with 3 decimals and the list is rounded to 0.1
         # ("88.400"); a misread "88.4007" is the up arrow read as a 7, so
         # exactly 3 decimals are taken and they must end in "00".
         nums = [float(a + "." + b) for a, b in
@@ -488,10 +487,10 @@ def _wakeel_links():
     return list(dict.fromkeys(links))
 
 
-def read_syndicate_picture(spot, near=None, min_time=None, newer_than=None):
-    """Returns (list_time, prices) of today's newest syndicate picture, or
+def read_list_picture(spot, near=None, min_time=None, newer_than=None):
+    """Returns (list_time, prices) of today's newest list picture, or
     None. Only lists at or after min_time ('17:00') and after newer_than (the
-    list already saved) count. On busy days the syndicate can post a third
+    list already saved) count. On busy days there can be a third
     list, so the newest one wins."""
     links = _wakeel_links()
     if not links:
@@ -512,8 +511,8 @@ def read_syndicate_picture(spot, near=None, min_time=None, newer_than=None):
             except Exception as e:
                 print(f"Could not download {img_url}: {e}")
                 continue
-            page_date, list_time, prices = parse_syndicate_picture(_ocr(tmp))
-            print(f"Syndicate picture {img_url.rsplit('/', 1)[-1]}: "
+            page_date, list_time, prices = parse_list_picture(_ocr(tmp))
+            print(f"List picture {img_url.rsplit('/', 1)[-1]}: "
                   f"dated {page_date} {list_time}")
             for k in sorted(prices, reverse=True):
                 print(f"  {k}K  sell {prices[k][0]:.2f}  buy {prices[k][1]:.2f}")
@@ -533,8 +532,8 @@ def read_syndicate_picture(spot, near=None, min_time=None, newer_than=None):
     return max(found, key=lambda f: f[0]) if found else None
 
 
-# Roya News (royanews.com) writes an article for every syndicate list, with
-# its 24/21/18 table in text, "according to the list of the syndicate", 7-17
+# Roya News (royanews.com) writes an article for every daily list, with
+# its 24/21/18 table in text, and names its source, 7-17
 # minutes after it is out (10:07, 18:09 on 2026-12-14; 10:17 on 12-15).
 # Al-Wakeel's picture came at 11:11 on 12-12 and never on 12-15. So Roya is
 # read first; the picture stays as the second source. Same checks for both.
@@ -543,7 +542,7 @@ ROYA_FEED = "https://royanews.com/category/economy/feed/"
 
 def parse_roya_article(page):
     """{karat: (sell, buy)} from a Roya gold article's table, or {} when the
-    page doesn't say the prices are the syndicate's list."""
+    page doesn't say the prices are the daily list."""
     text = re.sub(r"<[^>]+>", " ", page)
     text = re.sub(r"\s+", " ", text)
     if "النقابة" not in text:
@@ -604,7 +603,7 @@ def read_roya(spot, near=None, min_time=None, newer_than=None):
 
 
 def _recent_exact_list():
-    """'2026-12-10 17:03' for the newest syndicate list of the last
+    """'2026-12-10 17:03' for the newest daily list of the last
     LAST_LIST_DAYS days, or None."""
     today = jordan_today()
     for d, day in sorted(load_all().items(), reverse=True):
@@ -614,7 +613,7 @@ def _recent_exact_list():
 
 
 def no_list_today():
-    """The syndicate posts no list on Fridays."""
+    """No list comes out on Fridays."""
     return jordan_today().weekday() == 4
 
 
@@ -629,15 +628,15 @@ def _approx_allowed(want_pm):
 
 def fetch_today(dry_run=False, exact_only=False, newer=False):
     """Fetch, check and save today's list. Returns 'exact' when the
-    syndicate's own numbers were saved (or already are), 'approx' when a
+    list's own numbers were saved (or already are), 'approx' when a
     website's were, None when nothing was.
-    newer: only look for a syndicate list newer than the saved one (the
+    newer: only look for a daily list newer than the saved one (the
     13:00 / 21:00 checks for an extra list on busy days); implies exact_only."""
     spot = get_spot_usd_per_ounce()
     min_time = "17:00" if jordan_now().hour >= 17 else None
     lt = load_all().get(str(jordan_today()), {}).get("_list")
     if lt and not newer and (not min_time or lt >= min_time):
-        print(f"Today's exact syndicate list ({lt}) is already saved.")
+        print(f"Today's exact list ({lt}) is already saved.")
         return "exact"
     near = near_url = None
     for url, parse in ((SAGHAH_URL, parse_saghah_page),
@@ -653,11 +652,11 @@ def fetch_today(dry_run=False, exact_only=False, newer=False):
         exact = read_roya(spot, near, None, None)
     if not exact or newer:
         have = exact[0] if exact else lt
-        pic = read_syndicate_picture(spot, near, min_time, have)
+        pic = read_list_picture(spot, near, min_time, have)
         exact = max([x for x in (exact, pic) if x], key=lambda f: f[0], default=None)
     if exact:
         list_time, prices = exact
-        print(f"Using the syndicate's own {list_time} list.")
+        print(f"Using the {list_time} list itself.")
         if not dry_run:
             save_today([f"{k}={s}/{b}" for k, (s, b) in prices.items()], list_time)
         return "exact"
@@ -668,9 +667,9 @@ def fetch_today(dry_run=False, exact_only=False, newer=False):
     if last and _bridge_ok(near, near_url):
         last = None   # saghah already shows the new list: use it until the picture
     if last:
-        # The shops keep selling at the last syndicate list until the next
+        # The shops keep selling at the last daily list until the next
         # one; website numbers follow the world price and drift from it.
-        print(f"Keeping the syndicate's last list ({last}) until the next picture is out.")
+        print(f"Keeping the last list ({last}) until the next picture is out.")
         return None
     if not _approx_allowed(min_time is not None):
         print("Keeping the saved exact list.")
@@ -678,7 +677,7 @@ def fetch_today(dry_run=False, exact_only=False, newer=False):
     if dry_run:
         print("Website list looks right (dry run, not saved).")
         return "approx"
-    print("Saving the website's list until the syndicate picture is out.")
+    print("Saving the website's list until the list picture is out.")
     save_today([f"{k}={s}/{b}" for k, (s, b) in near.items() if k in (24, 21, 18)], None,
                bridge="17:00" if jordan_now().hour >= 17 else "10:00")
     return "approx"
@@ -687,7 +686,7 @@ def fetch_today(dry_run=False, exact_only=False, newer=False):
 def _bridge_ok(near, url):
     """Between a list's time (10:00 / 17:00) and Al-Wakeel's picture (10-70 min
     later; 71 min on 2026-12-12) the app would show the previous list. saghah
-    copies the syndicate's list (exact on 12-08 and 12-12, 0.1 off once), so
+    copies the daily list (exact on 12-08 and 12-12, 0.1 off once), so
     its dated-today numbers are shown meanwhile, but only on a list day, from
     10:00, and only when they differ from the list being shown (so it really
     has the new list). gold-price-daily follows the world price: never used."""
@@ -710,12 +709,12 @@ def _bridge_ok(near, url):
     if same:
         print("saghah still shows the current list; nothing new.")
         return False
-    print("saghah shows a new list; using it until the syndicate picture is out.")
+    print("saghah shows a new list; using it until the list picture is out.")
     return True
 
 
 # How old a list may be and still be shown before today's is out (covers a
-# day off for the syndicate, e.g. a holiday).
+# day off for the list, e.g. a holiday).
 LAST_LIST_DAYS = 3
 
 
@@ -735,7 +734,7 @@ def todays_list(ounce_usd=None):
     day = all_days.get(day_key)
     if not day or not any(k.isdigit() for k in day):
         # Before today's list (about 10:00) the last list still stands: the
-        # shops sell at yesterday's 17:00 list until the syndicate posts.
+        # shops sell at yesterday's 17:00 list until the new list is out.
         earlier = [d for d in all_days
                    if d < day_key and any(k.isdigit() for k in all_days[d])
                    and (jordan_today() - date.fromisoformat(d)).days <= LAST_LIST_DAYS]
@@ -794,12 +793,12 @@ def show_prices():
     print(f"\nGold in Jordan — {jordan_now():%Y-%m-%d %H:%M}")
     if official:
         if official["_date"] != str(jordan_today()):
-            print(f"Today's list is not out yet: showing the last syndicate list "
+            print(f"Today's list is not out yet: showing the last daily list "
                   f"({official['_date']} {official['_list'] or ''}).")
-        print(f"Syndicate list saved at {official['_saved_at']} (* = worked out: karats "
+        print(f"Daily list saved at {official['_saved_at']} (* = worked out: karats "
               "from the gram prices, coins from the live price)")
     else:
-        print("No syndicate list saved for today. Add it with:  --set 21=SELL/BUY 24=SELL ...")
+        print("No daily list saved for today. Add it with:  --set 21=SELL/BUY 24=SELL ...")
     if ounce:
         print(f"Live spot: ${ounce:,.2f}/oz")
     else:
@@ -830,7 +829,7 @@ def show_prices():
 
     if official and ounce:
         prem = official[24]["sell"] / spot_jod_per_gram(24, ounce) * 100 - 100
-        print(f"\n24K syndicate sell price is {prem:+.1f}% vs live spot right now.")
+        print(f"\n24K list sell price is {prem:+.1f}% vs live spot right now.")
     print("Prices exclude workmanship (المصنعية).")
 
 
@@ -838,14 +837,14 @@ def piece_cost(weight, karat, workmanship):
     official = todays_list()
     if official and karat in official:
         per_gram = official[karat]["sell"]
-        src = ("today's syndicate sell price" if official["_date"] == str(jordan_today())
-               else f"the last syndicate list, {official['_date']}")
+        src = ("today's list sell price" if official["_date"] == str(jordan_today())
+               else f"the last daily list, {official['_date']}")
     else:
         ounce = get_spot_usd_per_ounce()
         if not ounce:
             sys.exit("No saved list for today and no live price. Add the list with --set.")
         per_gram = spot_jod_per_gram(karat, ounce)
-        src = "live spot (no syndicate list saved)"
+        src = "live spot (no daily list saved)"
     gold = per_gram * weight
     work = workmanship * weight
     print(f"\n{weight} g of {karat}K at {per_gram:.2f} JOD/g ({src})")
@@ -855,12 +854,12 @@ def piece_cost(weight, karat, workmanship):
 
 
 def fetch_until(minutes, exact_only=False):
-    """Keep trying every 2 minutes for up to `minutes` until the syndicate's
-    own list for this slot (10:00, or 17:00 after 17:00) is saved. A website
+    """Keep trying every 2 minutes for up to `minutes` until the
+    daily list itself for this slot (10:00, or 17:00 after 17:00) is saved. A website
     list may be saved meanwhile (not with exact_only). Returns what fetch_today
     last returned ('exact' / 'approx' / None)."""
     if no_list_today():
-        print("Friday: the syndicate posts no list today.")
+        print("Friday: no list comes out today.")
         return None
     deadline = time.time() + minutes * 60
     got = None
@@ -869,28 +868,28 @@ def fetch_until(minutes, exact_only=False):
         got = r or got
         if r == "exact" or time.time() >= deadline:
             return got
-        print("Not the syndicate's own list yet; trying again in 2 minutes.")
+        print("Not the daily list itself yet; trying again in 2 minutes.")
         time.sleep(120)
 
 
 def main():
     p = argparse.ArgumentParser(description="Gold price in Jordan (JOD/gram)")
     p.add_argument("--set", nargs="+", metavar="KARAT=SELL/BUY",
-                   help="save today's syndicate prices, e.g. 21=74.8/71.5 24=86")
+                   help="save today's list prices, e.g. 21=74.8/71.5 24=86")
     p.add_argument("--weight", type=float, help="weight of a piece in grams")
     p.add_argument("--karat", type=int, default=21, help="karat of the piece (default 21)")
     p.add_argument("--workmanship", type=float, default=0, help="workmanship in JOD per gram")
     p.add_argument("--fetch", action="store_true",
-                   help="read today's syndicate list from the web, check it and save it")
+                   help="read today's list from the web, check it and save it")
     p.add_argument("--dry-run", action="store_true", help="with --fetch: show, don't save")
     p.add_argument("--wait", type=int, default=0, metavar="MINUTES",
                    help="with --fetch: keep trying for up to MINUTES until "
-                        "the syndicate's own list is saved")
+                        "the daily list itself is saved")
     p.add_argument("--newer", action="store_true",
-                   help="with --fetch: only look for a syndicate list newer "
+                   help="with --fetch: only look for a daily list newer "
                         "than the saved one (an extra list on busy days)")
     p.add_argument("--exact-only", action="store_true",
-                   help="with --fetch: save only the syndicate's own list "
+                   help="with --fetch: save only the daily list itself "
                         "(read off its picture), never a website's")
     args = p.parse_args()
 

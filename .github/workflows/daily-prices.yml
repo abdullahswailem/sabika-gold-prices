@@ -1,6 +1,6 @@
 name: Daily gold prices
 
-# Jordan is UTC+3. The syndicate publishes about 10:00 and 17:00 Jordan time.
+# Jordan is UTC+3. The daily list comes out about 10:00 and 17:00 Jordan time.
 # Main runs at 10:30 and 17:30, then retries, because GitHub sometimes
 # skips or delays scheduled runs (it skipped every run on 2026-12-06).
 on:
@@ -33,15 +33,15 @@ jobs:
         with:
           python-version: "3.12"
 
-      # tesseract reads the syndicate's own picture (see gold_jordan.py,
-      # read_syndicate_picture); Pillow helps it with the dark table.
+      # tesseract reads the list's own picture (see gold_jordan.py,
+      # read_list_picture); Pillow helps it with the dark table.
       - name: Install the picture reader
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq tesseract-ocr >/dev/null
           python3 -m pip install -q pillow
 
-      # 1) One try: the syndicate's own list if its picture is out already,
+      # 1) One try: the daily list itself if its picture is out already,
       #    else a website's list (0.1-0.3 off) so the app has today's prices.
       - name: Fetch today's list (checked; exit 2 = not saved)
         id: fetch
@@ -56,12 +56,12 @@ jobs:
         run: ./.github/commit-prices.sh
 
       # 2) Keep checking every 2 minutes for up to 60 minutes until the
-      #    syndicate's picture is out (Al-Wakeel posts it 10-70 min after
+      #    the list's picture is out (Al-Wakeel posts it 10-70 min after
       #    10:00 / 17:00). Meanwhile, once saghah.com shows the new list
       #    (dated today, different from the shown one), it is saved and
       #    pushed at once, so the app doesn't keep the old list for an hour
       #    (2026-12-12: picture only at 11:11). The picture then replaces it.
-      - name: Wait for the syndicate's own list (commit each change)
+      - name: Wait for the daily list itself (commit each change)
         run: |
           for i in $(seq 1 30); do
             set +e
@@ -102,15 +102,15 @@ jobs:
         run: |
           today=$(TZ=Asia/Amman date +%F)
           hour=$(TZ=Asia/Amman date +%H)
-          if [ "$(TZ=Asia/Amman date +%u)" = "5" ]; then echo "Friday: no syndicate list."; exit 0; fi
+          if [ "$(TZ=Asia/Amman date +%u)" = "5" ]; then echo "Friday: no daily list."; exit 0; fi
           if ! python3 -c "import json,sys; sys.exit(0 if json.load(open('gold_daily_prices.json')).get('$today',{}).get('_list') else 1)"; then
             # saghah's first numbers are shown (bridge): warn, no e-mail.
             if python3 -c "import json,sys; sys.exit(0 if json.load(open('gold_daily_prices.json')).get('$today',{}).get('_bridge') else 1)"; then
-              echo "::warning::No syndicate picture for $today yet; the app shows saghah's first numbers of the list."
+              echo "::warning::No list picture for $today yet; the app shows saghah's first numbers of the list."
               exit 0
             fi
             if [ "$hour" -ge 13 ]; then
-              echo "::error::No syndicate picture read for $today yet. The app is showing the last list. Check Al-Wakeel's local-economy section."
+              echo "::error::No list picture read for $today yet. The app is showing the last list. Check Al-Wakeel's local-economy section."
               exit 1
             fi
             echo "No list for $today yet; a later run will try again."

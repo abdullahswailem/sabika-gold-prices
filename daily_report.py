@@ -45,7 +45,7 @@ def main():
     if bad:
         verdict = f"❌ Needs a look: {len(bad)} alarm(s)"
     elif not friday and not lists:
-        verdict = "❌ No syndicate list saved today"
+        verdict = "❌ No daily list saved today"
     else:
         verdict = "✅ On track" + ("" if rows else " (no monitor runs: GitHub skipped them)")
 

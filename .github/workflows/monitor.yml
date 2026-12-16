@@ -1,7 +1,7 @@
 name: Price monitor (beta week)
 
 # Every 2 hours 08:15-22:15 Jordan time (UTC+3), plus 10:50 and 17:50 just
-# after the syndicate lists. Adds one line to MONITOR.md. Runs on GitHub, so
+# after the daily lists. Adds one line to MONITOR.md. Runs on GitHub, so
 # the owner's laptop can be off. Fails (GitHub emails the owner) only on a
 # real problem: see monitor.py. Stops by itself after LAST_DAY in monitor.py.
 on:

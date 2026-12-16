@@ -4,7 +4,7 @@ Written by `monitor.py` (GitHub Action `monitor.yml`, every ~2 h, laptop
 not needed). One line per run, Jordan time. Prices JOD/g, sell/buy.
 
 - **App shows** = the hosted list the app downloads (`date list-time`;
-  `web` = a website's numbers, not the syndicate picture).
+  `web` = a website's numbers, not the list picture).
 - **saghah / daily** = 21K on saghah.com and gold-price-daily.com.
 - **Follow 21K** = the shown 21K sell moved by the world price since the
   monitor first saw that list (a test of "follow the market between lists").

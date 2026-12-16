@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Daily price notification for the Sabika Jordan app.
 
-Compares today's syndicate list (Jordan time) with the previous saved day and
+Compares today's daily list (Jordan time) with the previous saved day and
 sends one push message per language through Firebase Cloud Messaging to the
 topics prices_ar and prices_en (the app subscribes to one of them).
 
@@ -9,7 +9,7 @@ topics prices_ar and prices_en (the app subscribes to one of them).
   python3 notify_daily.py               # send (needs FCM_SERVICE_ACCOUNT)
 
 FCM_SERVICE_ACCOUNT holds the Firebase service-account JSON (a GitHub secret).
-Sends nothing when today's syndicate picture is not read yet (also Fridays), or when today's message
+Sends nothing when today's list picture is not read yet (also Fridays), or when today's message
 was already sent (notified.txt).
 """
 import argparse
@@ -32,10 +32,10 @@ def _sell(day, karat):
 
 def build_messages(all_days, today):
     """Only says whether gold is up, down or steady against the previous
-    syndicate list: no numbers (the app shows them, always matching)."""
+    daily list: no numbers (the app shows them, always matching)."""
     day = all_days.get(today)
     if not day or _sell(day, 21) is None or not (day.get("_list") or day.get("_bridge")):
-        return None, "today's syndicate picture is not read yet"
+        return None, "today's list picture is not read yet"
     exact = [d for d in all_days if d < today and _sell(all_days[d], 21) is not None
              and all_days[d].get("_list")]
     earlier = exact or [d for d in all_days if d < today and _sell(all_days[d], 21) is not None]
