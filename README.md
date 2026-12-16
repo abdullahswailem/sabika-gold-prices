@@ -1,34 +1,19 @@
-# Daily gold prices in Jordan
+# Sabika Jordan · سبيكة الأردن
 
-`gold_daily_prices.json` holds the jewellers' syndicate list for each day, in
-JOD per gram (sell = shop sells, buy = shop buys back). It is read by the
-Sabika app from:
+Price data and support page for the Sabika Jordan app.
 
-https://raw.githubusercontent.com/abdullahswailem/sabika-gold-prices/main/gold_daily_prices.json
+`gold_daily_prices.json` holds daily gold prices in Jordan, in JOD per gram
+(sell = shops sell, buy = shops buy back). They are gathered automatically from
+publicly published sources; some values are our own calculation.
 
-A GitHub Action (`.github/workflows/daily-prices.yml`) runs
-`python3 gold_jordan.py --fetch` at 10:30 and 17:30 Jordan time (the syndicate
-publishes about 10:00 and 17:00), with retries after each, because GitHub
-sometimes skips scheduled runs. The script only saves a
-list that is dated today (Jordan time) and passes its checks; otherwise it saves
-nothing and the app falls back to the live world price. If there is still no
-list by 13:00 Jordan time the run fails, and GitHub emails the owner.
+**Independent personal project.** Not affiliated with, or approved by, any
+official body, association or shop. Prices are a guide, not official, and can be
+late or wrong. Always confirm the price with the shop. Not financial advice.
 
-Fix a list by hand:
+**مشروع شخصي مستقل**، غير تابع لأي جهة رسمية أو جمعية أو محل ولا معتمد منها.
+الأسعار استرشادية وليست رسمية، وقد تتأخر أو تكون غير دقيقة. تأكد دائماً من السعر
+في المحل. ليست نصيحة مالية.
 
-```bash
-python3 gold_jordan.py --set 24=SELL/BUY 21=SELL/BUY 18=SELL/BUY
-git commit -am "Fix list" && git push
-```
-
-`gold_jordan.py` is a copy of `tools/gold_jordan.py` in the app project. Keep the two the same.
-
-## Noon notification
-
-`.github/workflows/notify-noon.yml` runs at about 12:00 Jordan time, with retries until 13:30; it sends once a
-day (`notified.txt`) and a scheduled run never sends after 15:00. It gets the
-latest list, then `notify_daily.py` compares 21K with the previous saved day
-and sends "gold is up / down / steady" to the app's topics `prices_ar` and
-`prices_en` through Firebase Cloud Messaging. It needs the repository secret
-`FCM_SERVICE_ACCOUNT` (the Firebase service-account JSON). Without it the run
-only shows a warning. `python3 notify_daily.py --dry-run` shows the message.
+- [Privacy policy · سياسة الخصوصية](PRIVACY.md)
+- [Terms of use · شروط الاستخدام](TERMS.md)
+- Support · الدعم: open an issue in this repository (Issues tab).

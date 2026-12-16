@@ -1,12 +1,12 @@
 # Terms of use · شروط الاستخدام
 
-Sabika Jordan (سبيكة الأردن). Last updated: 11 December 2026 · آخر تحديث: 11 كانون الأول 2026
+Sabika Jordan (سبيكة الأردن). Last updated: 16 December 2026 · آخر تحديث: 16 كانون الأول 2026
 
 ## English
 
 **1. What Sabika Jordan is.** Sabika Jordan is a free tool that helps you follow gold and silver prices in Jordan and keep track of what you own. It is for information only. It does not sell, buy or hold gold, silver or money for anyone.
 
-**2. Prices are a guide.** Prices are gathered automatically from public sources and from the live world price, and some are worked out by formula (silver, liras, ounces, missing karats). They can be late, rounded or wrong, and the price in a shop can be different. Always confirm the price with the shop before you buy or sell.
+**2. Prices are a guide.** Prices are gathered automatically from publicly published sources and from the live world price, and some are our own calculation (silver, liras, ounces, missing karats). They are not official prices and no one has approved or reviewed them. They can be late, rounded or wrong, and the price in a shop can be different. Always confirm the price with the shop before you buy or sell.
 
 **3. Not advice.** Nothing in the app is financial, investment, legal or religious advice. Profit figures, the investment calculator and the zakat estimate are simple calculations to help you think, not a recommendation. Ask a qualified person before an important decision.
 
@@ -18,7 +18,7 @@ Sabika Jordan (سبيكة الأردن). Last updated: 11 December 2026 · آخ�
 
 **7. The app as it is.** The app is offered as it is, without any promise that it will always work, be accurate or stay free of errors. We may change, pause or stop any part of it at any time.
 
-**8. Names and marks.** Shop, coin and brand names appear only to describe what a price is for. Sabika Jordan is independent and does not speak for any shop, body or company.
+**8. Names and marks.** Shop, coin and brand names appear only to describe what a price is for. Sabika Jordan is an independent personal project. It is not affiliated with, approved by or speaking for any official body, association, shop or company.
 
 **9. Changes to these terms.** We may update these terms. The date below shows the latest version. If you keep using the app after a change, you accept the new terms.
 
@@ -28,7 +28,7 @@ Sabika Jordan (سبيكة الأردن). Last updated: 11 December 2026 · آخ�
 
 **1. ما هو سبيكة الأردن.** سبيكة الأردن أداة مجانية تساعدك على متابعة أسعار الذهب والفضة في الأردن ومتابعة ما تملكه. هي للاطلاع فقط، ولا تبيع ولا تشتري ولا تحفظ ذهباً أو فضة أو مالاً لأحد.
 
-**2. الأسعار استرشادية.** تُجمع الأسعار آلياً من مصادر عامة ومن السعر العالمي المباشر، وبعضها يُحسب بمعادلة (الفضة والليرات والأونصات والعيارات غير المنشورة). قد تتأخر أو تُقرَّب أو تكون غير دقيقة، وقد يختلف سعر المحل. تأكد دائماً من السعر في المحل قبل البيع أو الشراء.
+**2. الأسعار استرشادية.** تُجمع الأسعار آلياً من مصادر منشورة للعموم ومن السعر العالمي المباشر، وبعضها من حسابنا الخاص (الفضة والليرات والأونصات والعيارات غير المنشورة). وهي ليست أسعاراً رسمية، ولم تعتمدها أو تراجعها أي جهة. قد تتأخر أو تُقرَّب أو تكون غير دقيقة، وقد يختلف سعر المحل. تأكد دائماً من السعر في المحل قبل البيع أو الشراء.
 
 **3. ليست نصيحة.** لا شيء في التطبيق نصيحة مالية أو استثمارية أو قانونية أو شرعية. أرقام الربح وحاسبة الاستثمار وتقدير الزكاة حسابات بسيطة تساعدك على التفكير، وليست توصية. استشر مختصاً قبل أي قرار مهم.
 
@@ -40,7 +40,7 @@ Sabika Jordan (سبيكة الأردن). Last updated: 11 December 2026 · آخ�
 
 **7. التطبيق كما هو.** يُقدَّم التطبيق كما هو، دون أي تعهد بأن يعمل دائماً أو أن يكون دقيقاً أو خالياً من الأخطاء. يحق لنا تعديل أي جزء منه أو إيقافه مؤقتاً أو نهائياً في أي وقت.
 
-**8. الأسماء والعلامات.** تظهر أسماء المحلات والليرات والعلامات فقط لوصف السعر المقصود. سبيكة الأردن تطبيق مستقل لا يمثل أي محل أو جهة أو شركة.
+**8. الأسماء والعلامات.** تظهر أسماء المحلات والليرات والعلامات فقط لوصف السعر المقصود. سبيكة الأردن مشروع شخصي مستقل، غير تابع لأي جهة رسمية أو جمعية أو محل أو شركة، ولا معتمد منها ولا يمثلها.
 
 **9. تعديل الشروط.** قد نحدّث هذه الشروط، ويبيّن التاريخ أدناه آخر نسخة. استمرارك في استخدام التطبيق بعد التعديل يعني موافقتك على الشروط الجديدة.
 
