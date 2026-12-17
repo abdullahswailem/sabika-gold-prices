@@ -32,10 +32,10 @@ jobs:
       - name: Install the Google auth library
         run: pip install --quiet google-auth requests
 
-      - name: Get the latest list first (checked; exit 2 = not saved)
+      - name: Save today's estimate first if missing (exit 2 = not saved)
         run: |
           set +e
-          python3 -I gold_jordan.py --fetch
+          python3 -I gold_estimate.py --save
           code=$?
           if [ "$code" -ne 0 ] && [ "$code" -ne 2 ]; then exit "$code"; fi
 
@@ -44,9 +44,9 @@ jobs:
           FCM_SERVICE_ACCOUNT: ${{ secrets.FCM_SERVICE_ACCOUNT }}
         run: python3 -I notify_daily.py
 
-      - name: Commit list and sent marker
+      - name: Commit estimate and sent marker
         run: |
-          git add gold_daily_prices.json notified.txt 2>/dev/null || true
+          git add gold_estimates.json notified.txt 2>/dev/null || true
           if git diff --cached --quiet; then echo "No change."; exit 0; fi
           git config user.name "gold-prices-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
