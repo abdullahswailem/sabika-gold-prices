@@ -1,12 +1,12 @@
 # Terms of use · شروط الاستخدام
 
-Sabika Jordan (سبيكة الأردن). Last updated: 17 December 2026 · آخر تحديث: 17 كانون الأول 2026
+Sabika Jordan (سبيكة الأردن). Last updated: 18 December 2026 · آخر تحديث: 18 كانون الأول 2026
 
 ## English
 
 **1. What Sabika Jordan is.** Sabika Jordan is a free tool that helps you follow gold and silver prices in Jordan and keep track of what you own. It is for information only. It does not sell, buy or hold gold, silver or money for anyone.
 
-**2. Prices are a guide.** Gold prices are our own estimates: the live world price × the karat, with a margin we set ourselves by comparing with shop price levels in Jordan. Silver, liras and ounces are also our own calculation. They are not official prices and no one has approved or reviewed them. They can be late, rounded or wrong, and the price in a shop can be different. Always confirm the price with the shop before you buy or sell.
+**2. Prices are a guide.** Prices are gathered automatically from publicly published sources and from the live world price, and some are our own calculation (silver, liras, ounces, missing karats). They are not official prices and no one has approved or reviewed them. They can be late, rounded or wrong, and the price in a shop can be different. Always confirm the price with the shop before you buy or sell.
 
 **3. Not advice.** Nothing in the app is financial, investment, legal or religious advice. Profit figures, the investment calculator and the zakat estimate are simple calculations to help you think, not a recommendation. Ask a qualified person before an important decision.
 
@@ -28,7 +28,7 @@ Sabika Jordan (سبيكة الأردن). Last updated: 17 December 2026 · آخ�
 
 **1. ما هو سبيكة الأردن.** سبيكة الأردن أداة مجانية تساعدك على متابعة أسعار الذهب والفضة في الأردن ومتابعة ما تملكه. هي للاطلاع فقط، ولا تبيع ولا تشتري ولا تحفظ ذهباً أو فضة أو مالاً لأحد.
 
-**2. الأسعار استرشادية.** أسعار الذهب تقديرات باجتهاد شخصي منا: السعر العالمي المباشر × العيار، مع هامش نحدده بأنفسنا بالمقارنة مع مستوى أسعار المحلات في الأردن. والفضة والليرات والأونصات من حسابنا أيضاً. وهي ليست أسعاراً رسمية، ولم تعتمدها أو تراجعها أي جهة. قد تتأخر أو تُقرَّب أو تكون غير دقيقة، وقد يختلف سعر المحل. تأكد دائماً من السعر في المحل قبل البيع أو الشراء.
+**2. الأسعار استرشادية.** تُجمع الأسعار آلياً من مصادر منشورة للعموم ومن السعر العالمي المباشر، وبعضها من حسابنا الخاص (الفضة والليرات والأونصات والعيارات غير المنشورة). وهي ليست أسعاراً رسمية، ولم تعتمدها أو تراجعها أي جهة. قد تتأخر أو تُقرَّب أو تكون غير دقيقة، وقد يختلف سعر المحل. تأكد دائماً من السعر في المحل قبل البيع أو الشراء.
 
 **3. ليست نصيحة.** لا شيء في التطبيق نصيحة مالية أو استثمارية أو قانونية أو شرعية. أرقام الربح وحاسبة الاستثمار وتقدير الزكاة حسابات بسيطة تساعدك على التفكير، وليست توصية. استشر مختصاً قبل أي قرار مهم.
 

@@ -1,17 +1,18 @@
-name: Daily gold estimate
+name: Daily gold prices
 
-# Our own estimate from the live world gold price (gold_estimate.py), saved
-# once from 10:00 and once from 17:00 Jordan time (UTC+3); none on Fridays.
-# cron-job.org starts this file at 10:30 and 17:30; GitHub's own schedule is
-# often late, so there are retries. The first run in a slot wins.
+# Jordan is UTC+3. The daily list comes out about 10:00 and 17:00 Jordan time.
+# Main runs at 10:30 and 17:30, then retries, because GitHub sometimes
+# skips or delays scheduled runs (it skipped every run on 2026-12-06).
 on:
   schedule:
-    - cron: "4 7 * * *"     # 10:04
-    - cron: "41 7 * * *"    # 10:41 retry
-    - cron: "41 8 * * *"    # 11:41 retry (before the noon alert)
-    - cron: "4 14 * * *"    # 17:04
-    - cron: "41 14 * * *"   # 17:41 retry
-    - cron: "7 16 * * *"    # 19:07 retry
+    - cron: "31 7 * * *"    # 10:31
+    - cron: "52 7 * * *"    # 10:52 retry
+    - cron: "23 8 * * *"    # 11:23 retry
+    - cron: "41 8 * * *"    # 11:41 (just before the noon alert)
+    - cron: "31 14 * * *"   # 17:31
+    - cron: "52 14 * * *"   # 17:52 retry
+    - cron: "23 15 * * *"   # 18:23 retry
+    - cron: "7 17 * * *"    # 20:07 last check
   workflow_dispatch:
 
 permissions:
@@ -22,9 +23,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  estimate:
+  fetch:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
 
@@ -32,18 +33,98 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Save this slot's estimate (exit 2 = not saved)
+      # tesseract reads the list's own picture (see gold_jordan.py,
+      # read_list_picture); Pillow helps it with the dark table.
+      - name: Install the picture reader
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq tesseract-ocr >/dev/null
+          python3 -m pip install -q pillow
+
+      # Test build 5 reads gold_estimates.json; keep it going until replaced.
+      - name: Save the estimate for build 5
+        continue-on-error: true
+        run: |
+          python3 -I gold_estimate.py --save || true
+          if ! git diff --quiet -- gold_estimates.json; then
+            git config user.name "gold-prices-bot"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add gold_estimates.json
+            git commit -m "Estimate for $(TZ=Asia/Amman date +%F)"
+            git pull --rebase && git push
+          fi
+
+      # 1) One try: the daily list itself if its picture is out already,
+      #    else a website's list (0.1-0.3 off) so the app has today's prices.
+      - name: Fetch today's list (checked; exit 2 = not saved)
+        id: fetch
         run: |
           set +e
-          python3 -I gold_estimate.py --save
+          python3 -I gold_jordan.py --fetch
           code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
           if [ "$code" -ne 0 ] && [ "$code" -ne 2 ]; then exit "$code"; fi
 
       - name: Commit if changed
         run: ./.github/commit-prices.sh
 
-      - name: Fail (e-mail the owner) if there is no estimate by 13:00
+      # 2) Keep checking every 2 minutes for up to 60 minutes until the
+      #    the list's picture is out (Al-Wakeel posts it 10-70 min after
+      #    10:00 / 17:00). Meanwhile, once saghah.com shows the new list
+      #    (dated today, different from the shown one), it is saved and
+      #    pushed at once, so the app doesn't keep the old list for an hour
+      #    (2026-12-12: picture only at 11:11). The picture then replaces it.
+      - name: Wait for the daily list itself (commit each change)
         run: |
-          if [ "$(TZ=Asia/Amman date +%u)" = "5" ]; then exit 0; fi
-          if [ "$(TZ=Asia/Amman date +%H)" -lt 13 ]; then exit 0; fi
-          python3 -c "import json,sys; sys.exit('$(TZ=Asia/Amman date +%F)' not in json.load(open('gold_estimates.json')))"
+          for i in $(seq 1 30); do
+            set +e
+            python3 -I gold_jordan.py --fetch
+            code=$?
+            set -e
+            if [ "$code" -ne 0 ] && [ "$code" -ne 2 ]; then exit "$code"; fi
+            ./.github/commit-prices.sh
+            if python3 -c "
+          import json,sys
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+          n=datetime.now(ZoneInfo('Asia/Amman'))
+          lt=json.load(open('gold_daily_prices.json')).get(n.strftime('%F'),{}).get('_list') or ''
+          sys.exit(0 if lt and (n.hour<17 or lt>='17') else 1)"; then
+              echo "Exact list saved."; break
+            fi
+            if [ "$(TZ=Asia/Amman date +%u)" = "5" ]; then echo "Friday."; break; fi
+            echo "Not the picture yet; trying again in 2 minutes."
+            sleep 120
+          done
+
+      # The monitor's own schedule is often skipped by GitHub; this workflow
+      # is started on time by cron-job.org, so log a monitor line here too.
+      - name: Monitor line (beta week)
+        continue-on-error: true
+        run: |
+          python3 -I monitor.py || true
+          git config user.name "gold-prices-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add MONITOR.md monitor_state.json 2>/dev/null || true
+          if ! git diff --cached --quiet; then
+            git commit -m "Monitor $(TZ=Asia/Amman date '+%F %H:%M')"
+            for i in 1 2 3; do git pull --rebase && git push && break; sleep 10; done
+          fi
+
+      - name: Alert if there is still no list late in the day
+        run: |
+          today=$(TZ=Asia/Amman date +%F)
+          hour=$(TZ=Asia/Amman date +%H)
+          if [ "$(TZ=Asia/Amman date +%u)" = "5" ]; then echo "Friday: no daily list."; exit 0; fi
+          if ! python3 -c "import json,sys; sys.exit(0 if json.load(open('gold_daily_prices.json')).get('$today',{}).get('_list') else 1)"; then
+            # saghah's first numbers are shown (bridge): warn, no e-mail.
+            if python3 -c "import json,sys; sys.exit(0 if json.load(open('gold_daily_prices.json')).get('$today',{}).get('_bridge') else 1)"; then
+              echo "::warning::No list picture for $today yet; the app shows saghah's first numbers of the list."
+              exit 0
+            fi
+            if [ "$hour" -ge 13 ]; then
+              echo "::error::No list picture read for $today yet. The app is showing the last list. Check Al-Wakeel's local-economy section."
+              exit 1
+            fi
+            echo "No list for $today yet; a later run will try again."
+          fi
