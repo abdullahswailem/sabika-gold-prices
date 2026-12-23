@@ -458,7 +458,7 @@ def _picture_problems(prices, near):
 def _is_local_gold_title(t):
     """Al-Wakeel titles vary: "انخفاض أسعار الذهب في الأردن الخميس",
     "تعرف على أسعار الذهب محليا الخميس بعد صدور التسعيرة الثانية"..."""
-    return "الذهب" in t and "عالمي" not in t and (
+    return "ذهب" in t and "عالمي" not in t and (
         "الأردن" in t or "الاردن" in t or "محلي" in t or "التسعيرة" in t)
 
 
@@ -571,7 +571,8 @@ def read_roya(spot, near=None, min_time=None, newer_than=None):
         if not (title and link and pub):
             continue
         title = title.group(1)
-        if "الذهب" not in title or "الأردن" not in title or "عيار" not in title:
+        # "ذهب", not "الذهب": Roya also writes "للذهب" (missed the list on 2026-12-23).
+        if "ذهب" not in title or "الأردن" not in title or "عيار" not in title:
             continue
         when = parsedate_to_datetime(pub.group(1)).astimezone(JORDAN_TZ)
         if when.date() != jordan_today():
