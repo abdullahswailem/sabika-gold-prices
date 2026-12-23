@@ -553,6 +553,15 @@ def parse_roya_article(page):
     return prices
 
 
+def _is_roya_list_title(t):
+    """Roya words its titles differently every day ("سعر الذهب في الأردن",
+    "تسعيرة ... للذهب"; the second one was missed on 2026-12-23). Only a first
+    sieve: the article itself must hold the full table and pass the checks."""
+    return "ذهب" in t and "عالمي" not in t and (
+        "عيار" in t or "تسعير" in t) and (
+        "الأردن" in t or "الاردن" in t or "محلي" in t or "تسعير" in t)
+
+
 def read_roya(spot, near=None, min_time=None, newer_than=None):
     """Returns (list_time, prices) of today's newest list in Roya's feed, or
     None. 'الصباحية' = 10:00, 'المسائية' = 17:00, other lists = the time the
@@ -571,8 +580,7 @@ def read_roya(spot, near=None, min_time=None, newer_than=None):
         if not (title and link and pub):
             continue
         title = title.group(1)
-        # "ذهب", not "الذهب": Roya also writes "للذهب" (missed the list on 2026-12-23).
-        if "ذهب" not in title or "الأردن" not in title or "عيار" not in title:
+        if not _is_roya_list_title(title):
             continue
         when = parsedate_to_datetime(pub.group(1)).astimezone(JORDAN_TZ)
         if when.date() != jordan_today():

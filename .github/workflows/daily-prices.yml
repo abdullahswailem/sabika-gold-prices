@@ -119,6 +119,12 @@ jobs:
           if ! python3 -c "import json,sys; sys.exit(0 if json.load(open('gold_daily_prices.json')).get('$today',{}).get('_list') else 1)"; then
             # saghah's first numbers are shown (bridge): warn, no e-mail.
             if python3 -c "import json,sys; sys.exit(0 if json.load(open('gold_daily_prices.json')).get('$today',{}).get('_bridge') else 1)"; then
+              # An hour of waiting is over. Only the timer's own run e-mails the
+              # owner (one mail per list, not one per retry).
+              if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+                echo "::error::The daily list for $today was not read for an hour: the app still shows a website estimate."
+                exit 1
+              fi
               echo "::warning::No list picture for $today yet; the app shows saghah's first numbers of the list."
               exit 0
             fi
