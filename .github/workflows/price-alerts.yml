@@ -1,0 +1,49 @@
+name: Price alerts
+
+# Tells the phones that wait for a price when a new list reaches it
+# (notify_targets.py). Runs after every workflow that can save a list.
+# It has its own group on purpose: in `daily-prices` it could push a waiting
+# price run out of the queue.
+on:
+  workflow_run:
+    workflows: ["Daily gold prices", "Extra daily list check", "Noon price notification"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: price-alerts
+  cancel-in-progress: false
+
+jobs:
+  alerts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install the Google auth library
+        run: pip install --quiet google-auth requests
+
+      - name: Send the alerts whose price is here
+        env:
+          FCM_SERVICE_ACCOUNT: ${{ secrets.FCM_SERVICE_ACCOUNT }}
+        run: python3 -I notify_targets.py
+
+      - name: Remember the list
+        run: |
+          git add alerts_state.json 2>/dev/null || true
+          if git diff --cached --quiet; then echo "No change."; exit 0; fi
+          git config user.name "gold-prices-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Price alerts looked at $(python3 -c "import json; print(json.load(open('alerts_state.json'))['list'])")"
+          for i in 1 2 3; do git pull --rebase && git push && exit 0; sleep 10; done
+          exit 1
