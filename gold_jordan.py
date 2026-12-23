@@ -382,7 +382,13 @@ def _ocr(path):
         bw = big.point(lambda v: 0 if v > 110 else 255)
         h = bw.height
         for pic in (bw.crop((0, int(h * 0.45), bw.width, int(h * 0.82))),
-                    bw, ImageOps.invert(big)):
+                    bw, ImageOps.invert(big),
+                    # Two more looks at the table only (2026-12-23 17:00: just
+                    # one pass on GitHub read all six numbers).
+                    ImageOps.invert(big).crop((0, int(h * 0.45), bw.width, int(h * 0.82))),
+                    img.resize((img.width * 2, img.height * 2), Image.LANCZOS)
+                       .point(lambda v: 0 if v > 125 else 255)
+                       .crop((0, int(img.height * 0.9), img.width * 2, int(img.height * 1.64)))):
             tmp = tempfile.NamedTemporaryFile(suffix=".png", delete=False).name
             pic.save(tmp)
             paths.append(tmp)
@@ -408,7 +414,8 @@ def parse_list_picture(text):
     seen = []
     for part in text.split("\n=====\n"):
         d = re.search(r"(20\d\d)\s*-\s*(\d\d)\s*-\s*(\d\d)", part)
-        t = re.search(r"\b(\d{1,2}):(\d{2})\b", part)
+        # The Arabic letter beside the time can stick to it ("p05:00").
+        t = re.search(r"(?<!\d)(\d{1,2}):(\d{2})(?!\d)", part)
         if d and not page_date:
             try:
                 page_date = date(int(d.group(1)), int(d.group(2)), int(d.group(3)))

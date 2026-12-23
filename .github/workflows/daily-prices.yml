@@ -133,4 +133,8 @@ jobs:
               exit 1
             fi
             echo "No list for $today yet; a later run will try again."
+          elif [ "$hour" -ge 18 ] && [ "${{ github.event_name }}" = "workflow_dispatch" ] && \
+               ! python3 -c "import json,sys; sys.exit(0 if json.load(open('gold_daily_prices.json'))['$today']['_list'] >= '17' else 1)"; then
+            echo "::error::The evening list for $today was not read for an hour: the app still shows the morning list."
+            exit 1
           fi
