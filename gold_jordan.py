@@ -629,7 +629,7 @@ def _recent_exact_list():
 
 
 def no_list_today():
-    """No list comes out on Fridays."""
+    """No list comes out on Fridays (see _friday_estimate)."""
     return jordan_today().weekday() == 4
 
 
@@ -679,6 +679,8 @@ def fetch_today(dry_run=False, exact_only=False, newer=False):
     if exact_only or newer or not near:
         print("NOT saved.")
         return None
+    if no_list_today():
+        return _friday_estimate(near, near_url, spot, lt, dry_run)
     last = _recent_exact_list()
     if last and _bridge_ok(near, near_url):
         last = None   # saghah already shows the new list: use it until the picture
@@ -696,6 +698,42 @@ def fetch_today(dry_run=False, exact_only=False, newer=False):
     print("Saving the website's list until the list picture is out.")
     save_today([f"{k}={s}/{b}" for k, (s, b) in near.items() if k in (24, 21, 18)], None,
                bridge="17:00" if jordan_now().hour >= 17 else "10:00")
+    return "approx"
+
+
+# Fridays: how far the two websites may be apart (JOD per gram), and how far
+# above the world price their 24K may be (it is +3.3% to +3.8% on every day seen).
+FRIDAY_GAP = 0.5
+FRIDAY_PREMIUM = (2.0, 5.0)
+
+
+def _friday_estimate(near, near_url, spot, lt=None, dry_run=False):
+    """No list comes out on Fridays, but the price websites follow the world
+    price, and people go by them (owner, 2026-12-25). On the last four Fridays
+    they were 0.0-0.3 from Saturday's list, while Thursday's list was 0.5-1.8 off.
+    So every run on a Friday saves their newest price as an estimate (`_bridge`,
+    never `_list`): the app writes "Estimate" next to it. Nothing is saved when the
+    two sites disagree or have not followed the world price. A real list that does
+    come out on a Friday wins."""
+    if lt:
+        print(f"Keeping Friday's own list ({lt}).")
+        return "exact"
+    if spot:
+        prem = near[24][0] / spot_jod_per_gram(24, spot) * 100 - 100
+        if not FRIDAY_PREMIUM[0] <= prem <= FRIDAY_PREMIUM[1]:
+            print(f"Friday: 24K is {prem:+.1f}% vs the live price, not the usual distance. NOT saved.")
+            return None
+    if near_url != FETCH_URL:
+        other = _read_source(FETCH_URL, parse_list_page, spot)
+        far = [k for k in (24, 21, 18) if other and abs(near[k][0] - other[k][0]) > FRIDAY_GAP]
+        if far:
+            print(f"Friday: the two websites disagree on {far}. NOT saved.")
+            return None
+    if dry_run:
+        print("Friday estimate looks right (dry run, not saved).")
+        return "approx"
+    print("Friday: no list comes out, saving the websites' price as an estimate.")
+    save_today([f"{k}={near[k][0]}/{near[k][1]}" for k in (24, 21, 18)], None, bridge="friday")
     return "approx"
 
 
@@ -875,8 +913,7 @@ def fetch_until(minutes, exact_only=False):
     list may be saved meanwhile (not with exact_only). Returns what fetch_today
     last returned ('exact' / 'approx' / None)."""
     if no_list_today():
-        print("Friday: no list comes out today.")
-        return None
+        return fetch_today(exact_only=exact_only)   # nothing to wait for
     deadline = time.time() + minutes * 60
     got = None
     while True:

@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """Daily price notification for the Sabika Jordan app.
 
-Compares today's daily list (Jordan time) with the previous saved day and
+Compares today's prices (Jordan time) with the previous saved day and
 sends one push message per language through Firebase Cloud Messaging to the
 topics prices_ar and prices_en (the app subscribes to one of them).
+One message goes out every day, Fridays and holidays too (owner, 2026-12-25).
 
   python3 notify_daily.py --dry-run     # show the messages, send nothing
   python3 notify_daily.py               # send (needs FCM_SERVICE_ACCOUNT)
 
 FCM_SERVICE_ACCOUNT holds the Firebase service-account JSON (a GitHub secret).
-Sends nothing when today's list picture is not read yet (also Fridays), or when today's message
-was already sent (notified.txt).
+Sends nothing when today's message was already sent (notified.txt).
 """
 import argparse
 import json
@@ -31,30 +31,39 @@ def _sell(day, karat):
 
 
 def build_messages(all_days, today):
-    """Only says whether gold is up, down or steady against the previous
-    daily list: no numbers (the app shows them, always matching)."""
-    day = all_days.get(today)
-    if not day or _sell(day, 21) is None or not (day.get("_list") or day.get("_bridge")):
-        return None, "today's list picture is not read yet"
-    exact = [d for d in all_days if d < today and _sell(all_days[d], 21) is not None
-             and all_days[d].get("_list")]
-    earlier = exact or [d for d in all_days if d < today and _sell(all_days[d], 21) is not None]
-    diff = _sell(day, 21) - _sell(all_days[max(earlier)], 21) if earlier else 0.0
-    # No picture yet (Al-Wakeel skipped 2026-12-15), but saghah's first
-    # numbers of the 10:00 list are saved (`_bridge`): they can be 0.1 off,
-    # so use them only when the move is clearly up or down.
-    if not day.get("_list") and abs(diff) < 0.15:
-        return None, "only saghah's numbers and the move is too small to be sure"
+    """Always returns a message. It only says whether gold is up, down or
+    steady against the day before in the file, the same comparison as the arrow
+    in the app: no numbers (the app shows them, always matching). When that is
+    not sure, it says neither."""
+    day = all_days.get(today) or {}
+    now = _sell(day, 21)
+    if now is None:
+        # Nothing for today: a holiday, or the websites were down.
+        return {"ar": ("سبيكة الأردن · أسعار الذهب", "افتح التطبيق لترى آخر الأسعار."),
+                "en": ("Sabika Jordan · Gold prices", "Open the app to see the latest prices.")}
 
-    if abs(diff) < 0.005:
+    earlier = [d for d in all_days if d < today and _sell(all_days[d], 21) is not None]
+    last = all_days[max(earlier)] if earlier else day
+    diff = now - _sell(last, 21)
+    # An estimate (no `_list`) can be 0.1 off, so a move that small says nothing.
+    exact = bool(day.get("_list") and last.get("_list"))
+    if exact and abs(diff) < 0.005:
         ar_t, en_t = "سبيكة الأردن · الذهب ثابت اليوم", "Sabika Jordan · Gold is steady today"
+    elif not exact and abs(diff) < 0.15:
+        ar_t, en_t = "سبيكة الأردن · أسعار الذهب اليوم", "Sabika Jordan · Today's gold prices"
     elif diff > 0:
         ar_t, en_t = "سبيكة الأردن · ارتفع الذهب اليوم 📈", "Sabika Jordan · Gold is up today 📈"
     else:
         ar_t, en_t = "سبيكة الأردن · انخفض الذهب اليوم 📉", "Sabika Jordan · Gold is down today 📉"
-    ar_b = "صدرت تسعيرة الذهب الجديدة. افتح التطبيق لترى الأسعار."
-    en_b = "Today's new gold prices are out. Open the app to see them."
-    return {"ar": (ar_t, ar_b), "en": (en_t, en_b)}, None
+
+    if day.get("_bridge") == "friday":
+        # No new list on a Friday: never say that one is out.
+        ar_b = "أسعار اليوم تقديرية. افتح التطبيق لتراها."
+        en_b = "Today's prices are an estimate. Open the app to see them."
+    else:
+        ar_b = "صدرت تسعيرة الذهب الجديدة. افتح التطبيق لترى الأسعار."
+        en_b = "Today's new gold prices are out. Open the app to see them."
+    return {"ar": (ar_t, ar_b), "en": (en_t, en_b)}
 
 
 def send(messages, service_account_json):
@@ -84,10 +93,7 @@ def main():
     a = p.parse_args()
 
     today = jordan_today().isoformat()
-    messages, why = build_messages(load_all(), today)
-    if not messages:
-        print(f"Not sending: {why}.")
-        return 0
+    messages = build_messages(load_all(), today)
     for lang, (t, b) in messages.items():
         print(f"[{lang}] {t}\n      {b}")
     if a.dry_run:
@@ -95,10 +101,11 @@ def main():
     if SENT_FILE.exists() and SENT_FILE.read_text().strip() == today:
         print("Already sent today.")
         return 0
-    # A scheduled retry that GitHub started very late does not send a "noon"
-    # message in the evening. A manual run (workflow_dispatch) always sends.
-    if os.environ.get("GITHUB_EVENT_NAME") == "schedule" and jordan_now().hour >= 15:
-        print("Too late for the noon message today; not sending.")
+    # GitHub starts its scheduled retries hours late (16:00-18:30). They are the
+    # fallback when the noon run fails: late is better than no message, but not
+    # at night. A manual run (workflow_dispatch) always sends.
+    if os.environ.get("GITHUB_EVENT_NAME") == "schedule" and not 11 <= jordan_now().hour < 21:
+        print("Not at night; not sending.")
         return 0
     key = os.environ.get("FCM_SERVICE_ACCOUNT", "").strip()
     if not key:

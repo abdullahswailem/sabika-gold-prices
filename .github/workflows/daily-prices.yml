@@ -77,6 +77,18 @@ jobs:
       - name: Wait for the daily list itself (commit each change)
         run: |
           for i in $(seq 1 30); do
+            # Fridays: no list to wait for. The step above has saved the estimate;
+            # try again only if it could not (nothing is saved before 09:00).
+            if [ "$(TZ=Asia/Amman date +%u)" = "5" ]; then
+              if [ "$(TZ=Asia/Amman date +%-H)" -lt 9 ] || python3 -c "
+          import json,sys
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+          d=json.load(open('gold_daily_prices.json')).get(datetime.now(ZoneInfo('Asia/Amman')).strftime('%F'),{})
+          sys.exit(0 if d.get('_list') or d.get('_bridge') else 1)"; then
+                echo "Friday: nothing to wait for."; break
+              fi
+            fi
             set +e
             python3 -I gold_jordan.py --fetch
             code=$?
@@ -92,7 +104,6 @@ jobs:
           sys.exit(0 if lt and (n.hour<17 or lt>='17') else 1)"; then
               echo "Exact list saved."; break
             fi
-            if [ "$(TZ=Asia/Amman date +%u)" = "5" ]; then echo "Friday."; break; fi
             echo "Not the picture yet; trying again in 2 minutes."
             sleep 120
           done
@@ -115,7 +126,13 @@ jobs:
         run: |
           today=$(TZ=Asia/Amman date +%F)
           hour=$(TZ=Asia/Amman date +%H)
-          if [ "$(TZ=Asia/Amman date +%u)" = "5" ]; then echo "Friday: no daily list."; exit 0; fi
+          if [ "$(TZ=Asia/Amman date +%u)" = "5" ]; then
+            if [ "$hour" -lt 10 ] || python3 -c "import json,sys; d=json.load(open('gold_daily_prices.json')).get('$today',{}); sys.exit(0 if d.get('_list') or d.get('_bridge') else 1)"; then
+              echo "Friday: no daily list; the app shows an estimate."; exit 0
+            fi
+            echo "::error::No Friday estimate could be saved for $today: the app still shows the last list."
+            exit 1
+          fi
           if ! python3 -c "import json,sys; sys.exit(0 if json.load(open('gold_daily_prices.json')).get('$today',{}).get('_list') else 1)"; then
             # saghah's first numbers are shown (bridge): warn, no e-mail.
             if python3 -c "import json,sys; sys.exit(0 if json.load(open('gold_daily_prices.json')).get('$today',{}).get('_bridge') else 1)"; then
