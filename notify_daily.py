@@ -30,6 +30,15 @@ def _sell(day, karat):
     return float(q["sell"]) if isinstance(q, dict) and "sell" in q else None
 
 
+def _doubt(day):
+    """How far a day's 21K may be off: a list is exact, saghah's first numbers of
+    a list were 0.1 off, a Friday's estimate 0.0-0.3 from the next list (on
+    2026-12-25 it was 0.2 under Thursday's list while the world price stood still)."""
+    if day.get("_list"):
+        return 0.005
+    return 0.35 if day.get("_bridge") == "friday" else 0.15
+
+
 def build_messages(all_days, today):
     """Always returns a message. It only says whether gold is up, down or
     steady against the day before in the file, the same comparison as the arrow
@@ -45,11 +54,10 @@ def build_messages(all_days, today):
     earlier = [d for d in all_days if d < today and _sell(all_days[d], 21) is not None]
     last = all_days[max(earlier)] if earlier else day
     diff = now - _sell(last, 21)
-    # An estimate (no `_list`) can be 0.1 off, so a move that small says nothing.
-    exact = bool(day.get("_list") and last.get("_list"))
-    if exact and abs(diff) < 0.005:
+    doubt = max(_doubt(day), _doubt(last))
+    if abs(diff) < doubt and doubt < 0.01:
         ar_t, en_t = "سبيكة الأردن · الذهب ثابت اليوم", "Sabika Jordan · Gold is steady today"
-    elif not exact and abs(diff) < 0.15:
+    elif abs(diff) < doubt:
         ar_t, en_t = "سبيكة الأردن · أسعار الذهب اليوم", "Sabika Jordan · Today's gold prices"
     elif diff > 0:
         ar_t, en_t = "سبيكة الأردن · ارتفع الذهب اليوم 📈", "Sabika Jordan · Gold is up today 📈"

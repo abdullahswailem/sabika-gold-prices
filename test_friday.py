@@ -93,15 +93,18 @@ def day(sell, **more):
     return {"21": {"sell": sell, "buy": sell - 3.3}, **more}
 
 
-cases = [   # Thursday, today, (day) -> title word, body word
-    (day(74.8, _list="17:00"), day(74.6, _bridge="friday"), "انخفض", "تقديرية"),
-    (day(74.8, _list="17:00"), day(75.0, _bridge="friday"), "ارتفع", "تقديرية"),
-    (day(74.8, _list="17:00"), day(74.8, _bridge="friday"), "أسعار الذهب اليوم", "تقديرية"),
+cases = [   # the day before, today -> title word, body word
+    (day(77.6, _list="17:03"), day(76.5, _bridge="friday"), "انخفض", "تقديرية"),       # 12-11
+    (day(73.2, _list="17:00"), day(74.7, _bridge="friday"), "ارتفع", "تقديرية"),       # 11-27
+    (day(74.8, _list="17:00"), day(74.6, _bridge="friday"), "أسعار الذهب اليوم", "تقديرية"),  # 12-25
     (day(74.8, _list="17:00"), None, "أسعار الذهب", "آخر الأسعار"),
     (day(74.8, _list="17:00"), day(74.8, _list="10:00"), "ثابت", "صدرت"),
     (day(74.8, _list="17:00"), day(74.9, _list="10:00"), "ارتفع", "صدرت"),
-    (day(74.6, _bridge="friday"), day(74.7, _list="10:00"), "أسعار الذهب اليوم", "صدرت"),
-    (day(74.6, _bridge="friday"), day(75.0, _list="10:00"), "ارتفع", "صدرت"),
+    (day(76.5, _bridge="friday"), day(76.5, _list="10:00"), "أسعار الذهب اليوم", "صدرت"),   # Saturday 12-12
+    (day(74.6, _bridge="friday"), day(74.8, _list="10:00"), "أسعار الذهب اليوم", "صدرت"),
+    (day(74.6, _bridge="friday"), day(75.1, _list="10:00"), "ارتفع", "صدرت"),
+    (day(74.8, _list="17:00"), day(74.9, _bridge="10:00"), "أسعار الذهب اليوم", "صدرت"),
+    (day(74.8, _list="17:00"), day(75.0, _bridge="10:00"), "ارتفع", "صدرت"),
 ]
 for before, now, title, body in cases:
     m = n.build_messages({THU: before, **({FRI: now} if now else {})}, FRI)
@@ -109,7 +112,7 @@ for before, now, title, body in cases:
     assert m["en"][0].startswith("Sabika Jordan · ") and m["en"][1]
     text = " ".join(m["ar"] + m["en"])
     assert not re.search(r"\d|نقاب|syndicate", text), text
-    if now and now.get("_bridge"):
+    if now and now.get("_bridge") == "friday":
         assert "صدرت" not in text and "new" not in text, text
 assert n.build_messages({}, FRI) and n.build_messages({FRI: day(74.6, _bridge="friday")}, FRI)
 
