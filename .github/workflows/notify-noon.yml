@@ -30,9 +30,6 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install the Google auth library
-        run: pip install --quiet google-auth requests
-
       - name: Get the latest prices first (checked; exit 2 = not saved)
         continue-on-error: true
         run: |
@@ -41,26 +38,11 @@ jobs:
           code=$?
           if [ "$code" -ne 0 ] && [ "$code" -ne 2 ]; then exit "$code"; fi
 
-      # GitHub hands out the old file for up to 5 minutes: wait, so whoever taps
-      # the message sees the prices it talks about.
       - name: Put new prices online before the message
         continue-on-error: true
-        run: |
-          before=$(git rev-parse HEAD)
-          ./.github/commit-prices.sh || { git rebase --abort 2>/dev/null; exit 1; }
-          if [ "$(git rev-parse HEAD)" != "$before" ]; then sleep 300; fi
+        run: ./.github/commit-prices.sh || { git rebase --abort 2>/dev/null; exit 1; }
 
-      - name: Send the notification
+      - name: Send today's message (once a day)
         env:
           FCM_SERVICE_ACCOUNT: ${{ secrets.FCM_SERVICE_ACCOUNT }}
-        run: python3 -I notify_daily.py
-
-      - name: Commit the sent marker
-        run: |
-          git add gold_daily_prices.json notified.txt 2>/dev/null || true
-          if git diff --cached --quiet; then echo "No change."; exit 0; fi
-          git config user.name "gold-prices-bot"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Noon notification $(TZ=Asia/Amman date +%F)"
-          git pull --rebase
-          git push
+        run: ./.github/send-message.sh

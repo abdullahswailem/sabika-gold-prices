@@ -108,6 +108,21 @@ jobs:
             sleep 120
           done
 
+      # The message goes out at noon (notify-noon.yml). If it did not, this run
+      # sends it: the timer starts it on time at 17:30, while GitHub's own late
+      # runs of notify-noon.yml come between 18:00 and 23:00.
+      - name: Send today's message if noon did not
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          FCM_SERVICE_ACCOUNT: ${{ secrets.FCM_SERVICE_ACCOUNT }}
+        run: |
+          hour=$(TZ=Asia/Amman date +%-H)
+          if [ "$hour" -lt 17 ] || [ "$hour" -ge 21 ]; then
+            echo "Only between 17:00 and 21:00."; exit 0
+          fi
+          ./.github/send-message.sh
+
       # The monitor's own schedule is often skipped by GitHub; this workflow
       # is started on time by cron-job.org, so log a monitor line here too.
       - name: Monitor line (beta week)

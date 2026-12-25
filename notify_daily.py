@@ -109,9 +109,9 @@ def main():
     if SENT_FILE.exists() and SENT_FILE.read_text().strip() == today:
         print("Already sent today.")
         return 0
-    # GitHub starts its scheduled retries hours late (16:00-18:30). They are the
-    # fallback when the noon run fails: late is better than no message, but not
-    # at night. A manual run (workflow_dispatch) always sends.
+    # When noon did not send, the 17:30 price run does, or else one of GitHub's own
+    # runs, which start hours late (18:00-23:00): late is better than no message,
+    # but not at night. A run started by hand or by the timer always sends.
     if os.environ.get("GITHUB_EVENT_NAME") == "schedule" and not 11 <= jordan_now().hour < 21:
         print("Not at night; not sending.")
         return 0
