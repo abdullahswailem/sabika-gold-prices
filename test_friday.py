@@ -88,33 +88,37 @@ assert quiet(g.fetch_today) is None and saved(SAT) is None
 both(MOVED)
 assert quiet(g.fetch_today) == "approx" and saved(SAT)["_bridge"] == "10:00"
 
-# 5. A message for every day, true and without a number.
+# 5. The message: always up, down or steady, on Fridays too, and no number.
 def day(sell, **more):
     return {"21": {"sell": sell, "buy": sell - 3.3}, **more}
 
 
-cases = [   # the day before, today -> title word, body word
-    (day(77.6, _list="17:03"), day(76.5, _bridge="friday"), "انخفض", "تقديرية"),       # 12-11
-    (day(73.2, _list="17:00"), day(74.7, _bridge="friday"), "ارتفع", "تقديرية"),       # 11-27
-    (day(74.8, _list="17:00"), day(74.6, _bridge="friday"), "أسعار الذهب اليوم", "تقديرية"),  # 12-25
-    (day(74.8, _list="17:00"), None, "أسعار الذهب", "آخر الأسعار"),
-    (day(74.8, _list="17:00"), day(74.8, _list="10:00"), "ثابت", "صدرت"),
-    (day(74.8, _list="17:00"), day(74.9, _list="10:00"), "ارتفع", "صدرت"),
-    (day(76.5, _bridge="friday"), day(76.5, _list="10:00"), "أسعار الذهب اليوم", "صدرت"),   # Saturday 12-12
-    (day(74.6, _bridge="friday"), day(74.8, _list="10:00"), "أسعار الذهب اليوم", "صدرت"),
-    (day(74.6, _bridge="friday"), day(75.1, _list="10:00"), "ارتفع", "صدرت"),
-    (day(74.8, _list="17:00"), day(74.9, _bridge="10:00"), "أسعار الذهب اليوم", "صدرت"),
-    (day(74.8, _list="17:00"), day(75.0, _bridge="10:00"), "ارتفع", "صدرت"),
+UP, DOWN, SAME = "ارتفع الذهب اليوم", "انخفض الذهب اليوم", "الذهب ثابت اليوم"
+ENGLISH = {UP: "Gold is up today", DOWN: "Gold is down today", SAME: "Gold is steady today"}
+cases = [   # the day before, today, 21K by the world price -> title, does it say a list is out?
+    (day(77.6, _list="17:03"), day(76.5, _bridge="friday"), None, DOWN, False),   # Friday 12-11
+    (day(73.2, _list="17:00"), day(74.7, _bridge="friday"), None, UP, False),     # Friday 11-27
+    (day(74.8, _list="17:00"), day(74.6, _bridge="friday"), None, DOWN, False),   # Friday 12-25
+    (day(74.8, _list="17:00"), day(74.8, _bridge="friday"), None, SAME, False),
+    (day(74.8, _list="17:00"), day(74.9, _list="10:00"), None, UP, True),         # a list on a Friday
+    (day(74.6, _bridge="friday"), day(74.6, _list="10:00"), None, SAME, True),    # Saturday 12-26
+    (day(74.6, _bridge="friday"), day(74.8, _list="10:00"), None, UP, True),
+    (day(74.8, _list="17:00"), day(74.8, _list="10:00"), None, SAME, True),
+    (day(74.8, _list="17:00"), day(74.7, _list="10:00"), None, DOWN, True),
+    (day(74.8, _list="17:00"), day(74.9, _bridge="10:00"), None, UP, True),
+    (day(74.8, _list="17:00"), day(74.7, _list="10:00"), 80.0, DOWN, True),       # its own price wins
+    (day(74.8, _list="17:00"), None, 75.4, UP, False),                            # no price of its own
+    (day(74.8, _list="17:00"), None, 75.0, SAME, False),
+    (day(74.8, _list="17:00"), None, 74.2, DOWN, False),
 ]
-for before, now, title, body in cases:
-    m = n.build_messages({THU: before, **({FRI: now} if now else {})}, FRI)
-    assert title in m["ar"][0] and body in m["ar"][1], (title, m["ar"])
-    assert m["en"][0].startswith("Sabika Jordan · ") and m["en"][1]
-    text = " ".join(m["ar"] + m["en"])
-    assert not re.search(r"\d|نقاب|syndicate", text), text
-    if now and now.get("_bridge") == "friday":
-        assert "صدرت" not in text and "new" not in text, text
-assert n.build_messages({}, FRI) and n.build_messages({FRI: day(74.6, _bridge="friday")}, FRI)
+for before, now, world, title, new_list in cases:
+    (ar_t, ar_b), (en_t, en_b) = n.build_messages(
+        {THU: before, **({FRI: now} if now else {})}, FRI, world).values()
+    assert title in ar_t and en_t.startswith(f"Sabika Jordan · {ENGLISH[title]}"), (title, ar_t, en_t)
+    assert ("صدرت" in ar_b) == ("are out" in en_b) == new_list and "افتح التطبيق" in ar_b, (ar_b, en_b)
+    assert not re.search(r"\d|نقاب|syndicate|تقديري|estimate", " ".join((ar_t, ar_b, en_t, en_b)))
+assert n.build_messages({THU: day(74.8, _list="17:00")}, FRI) is None      # nothing known: no guess
+assert n.build_messages({FRI: day(74.6, _bridge="friday")}, FRI) is None
 
 # 6. Once a day, also by a retry that GitHub starts hours late, but not at night.
 sent = []
@@ -122,7 +126,12 @@ n.send = lambda messages, key: sent.append(messages)
 os.environ.update(GITHUB_EVENT_NAME="schedule", FCM_SERVICE_ACCOUNT="x")
 sys.argv = ["notify_daily.py"]
 n.load_all = lambda: {THU: day(74.8, _list="17:00")}
+n.get_spot_usd_per_ounce = lambda: None
+at(FRI, 12); quiet(n.main)
+assert not sent and not n.SENT_FILE.exists()                 # nothing known at noon: 17:30 tries again
+n.get_spot_usd_per_ounce = lambda: 3700.0                    # the world price alone: 21K about 76.0
 for hour, want in ((0, 0), (22, 0), (18, 1), (19, 1)):
     at(FRI, hour); quiet(n.main)
     assert len(sent) == want, (hour, sent)
+assert UP in sent[0]["ar"][0]
 print("fridays ok")
