@@ -47,7 +47,8 @@ CACHE_SECONDS = 310
 # there has been a newer list since.
 KEEP_SECONDS = 12 * 3600
 
-TITLE = {"ar": "سبيكة الأردن · وصل السعر الذي تنتظره 🔔", "en": "Sabika Jordan · Your price is here 🔔"}
+# Short on purpose: an iPhone cuts a title after about 25 letters.
+TITLE = {"ar": "وصل السعر الذي تنتظره 🔔", "en": "Your price is here 🔔"}
 BODY = {
     ("ar", "le"): "نزل غرام عيار {k} إلى السعر الذي اخترته أو أقل. افتح التطبيق لترى الأسعار.",
     ("ar", "ge"): "ارتفع ما يدفعه المحل لغرام عيار {k} إلى السعر الذي اخترته أو أكثر. افتح التطبيق لترى الأسعار.",
