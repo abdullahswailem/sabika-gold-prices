@@ -2,8 +2,8 @@ name: Price alerts
 
 # Tells the phones that wait for a price when a new list reaches it
 # (notify_targets.py). Runs after every workflow that can save a list.
-# It has its own group on purpose: in `daily-prices` it could push a waiting
-# price run out of the queue.
+# It never writes to main, and it has its own group on purpose: in
+# `daily-prices` it could push a waiting price run out of the queue.
 on:
   workflow_run:
     workflows: ["Daily gold prices", "Extra daily list check", "Noon price notification"]
@@ -30,20 +30,35 @@ jobs:
         with:
           python-version: "3.12"
 
+      # Exit code 2 = there is no such branch yet. Anything else (GitHub is
+      # down) stops here: without the notes a price that came would be missed.
+      - name: What was looked at last (branch alerts-state)
+        run: |
+          code=0
+          git ls-remote --exit-code origin refs/heads/alerts-state >/dev/null || code=$?
+          if [ "$code" -eq 2 ]; then echo "First run."; exit 0; fi
+          [ "$code" -eq 0 ] || exit "$code"
+          git fetch -q origin +refs/heads/alerts-state:refs/remotes/origin/alerts-state
+          git show origin/alerts-state:alerts_state.json | tee alerts_state.json
+
       - name: Install the Google auth library
-        run: pip install --quiet google-auth requests
+        run: python3 -m pip install -q google-auth requests
 
       - name: Send the alerts whose price is here
         env:
           FCM_SERVICE_ACCOUNT: ${{ secrets.FCM_SERVICE_ACCOUNT }}
         run: python3 -I notify_targets.py
 
-      - name: Remember the list
+      - name: Remember what was looked at
         run: |
-          git add alerts_state.json 2>/dev/null || true
-          if git diff --cached --quiet; then echo "No change."; exit 0; fi
+          [ -f alerts_state.json ] || { echo "Nothing yet."; exit 0; }
+          if git show origin/alerts-state:alerts_state.json 2>/dev/null | cmp -s - alerts_state.json; then
+            echo "No change."; exit 0
+          fi
           git config user.name "gold-prices-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Price alerts looked at $(python3 -c "import json; print(json.load(open('alerts_state.json'))['list'])")"
-          for i in 1 2 3; do git pull --rebase && git push && exit 0; sleep 10; done
+          # Always one single commit, with only that file.
+          tree=$(printf '100644 blob %s\talerts_state.json\n' "$(git hash-object -w alerts_state.json)" | git mktree)
+          commit=$(git commit-tree "$tree" -m "Price alerts: what was looked at last")
+          for i in 1 2 3; do git push -qf origin "$commit:refs/heads/alerts-state" && exit 0; sleep 10; done
           exit 1

@@ -42,24 +42,31 @@ days = {"2026-12-22": {"_list": "17:01", **day(74.9, 71.6)}, "2026-12-23": {"_br
 assert n.latest_exact(days)["list"] == "2026-12-22 17:01"
 assert n.latest_exact({"2026-12-23": day(70, 66)}) is None
 
-# No price in a message, no name of a price source, both languages there.
+# No price in the words of a message, no name of a price source, both languages there.
 for text in [*n.TITLE.values(), *(b.format(k="") for b in n.BODY.values())]:
     assert not any(c.isdigit() for c in text), text
 assert {lang for lang, _ in n.BODY} == set(n.TITLE) == {"ar", "en"}
+# The data beside the words is for the app: which alert, which price, when.
+m = n.message(21, "le", 720, "ar", {"list": "2026-12-23 10:00", **day(71.8, 68.5)})["message"]
+assert m["topic"] == "al_21_le_720_ar"
+assert m["data"] == {"alert": "al_21_le_720", "price": "71.80", "list": "2026-12-23 10:00"}
+assert n.message(21, "ge", 685, "en", {"list": "x", **day(71.8, 68.5)})["message"]["data"]["price"] == "68.50"
 print("texts ok")
 
 
-# A whole day, with a pretend Firebase.
-def run(files, hour, key="{}"):
+# Whole days, with a pretend Firebase.
+def run(files, hour=12, key="{}", today=23):
+    """Each of [files] is the price file at one run; a pair also gives its day and hour."""
     state, sent = Path(tempfile.mkdtemp()) / "s.json", []
     n.STATE_FILE, n.CACHE_SECONDS = state, 0
-    n.send = lambda hits, _: sent.append(hits)
-    n.jordan_now = lambda: datetime(2026, 12, 23, hour)
-    n.jordan_today = lambda: datetime(2026, 12, 23).date()
+    n.send = lambda messages, _: sent.append(sorted({m["message"]["data"]["alert"] for m in messages}))
     n.os.environ["FCM_SERVICE_ACCOUNT"] = key
     sys.argv = ["notify_targets.py"]
     codes = []
     for f in files:
+        f, d, h = f if isinstance(f, tuple) else (f, today, hour)
+        n.jordan_now = lambda d=d, h=h: datetime(2026, 12, d, h)
+        n.jordan_today = lambda d=d: datetime(2026, 12, d).date()
         n.load_all = lambda f=f: f
         codes.append(n.main())
     return sent, json.loads(state.read_text())["list"] if state.exists() else None, codes
@@ -68,12 +75,53 @@ def run(files, hour, key="{}"):
 y = {"2026-12-22": {"_list": "17:01", **day(74.9, 71.6)}}
 t10 = {**y, "2026-12-23": {"_list": "10:00", **day(73.8, 70.5)}}
 t17 = {**y, "2026-12-23": {"_list": "17:00", **day(73.4, 70.1)}}
-sent, state, codes = run([y, y, t10, t10, t17], 12)
-assert sent == [[(21, "le", 740), (21, "le", 745)], [(21, "le", 735)]], sent
+sent, state, codes = run([y, y, t10, t10, t17])
+assert sent == [["al_21_le_740", "al_21_le_745"], ["al_21_le_735"]], sent
 assert state == "2026-12-23 17:00" and codes == [0] * 5
-# At night nothing is sent and nothing is forgotten.
-assert run([y, t10], 2)[0::2] == ([], [0, 0]) and run([y, t10], 2)[1] == "2026-12-22 17:01"
+
+# In the evening the day's entry is an estimate until the exact list is read. The
+# newest exact list in the file is then yesterday's: that must not be looked at again.
+guess = {**y, "2026-12-23": {"_bridge": "17:00", **day(73.5, 70.2)}}
+sent, state, _ = run([y, t10, guess, guess, t17])
+assert sent == [["al_21_le_740", "al_21_le_745"], ["al_21_le_735"]], sent
+assert state == "2026-12-23 17:00"
+
+# Picked on a Friday, from an estimate: above Thursday's list, reached on Saturday.
+thu = {"2026-12-24": {"_list": "17:00", **day(73.0, 69.7)}}
+fri = {**thu, "2026-12-25": {"_bridge": "friday", **day(74.2, 70.9)}}
+sat = {**fri, "2026-12-26": {"_list": "10:00", **day(73.4, 70.1)}}
+sent, _, _ = run([(thu, 24, 18), (fri, 25, 11), (fri, 25, 18), (sat, 26, 11), (sat, 26, 13)])
+assert sent == [["al_21_ge_700", "al_21_le_735", "al_21_le_740"]], sent
+
+# A list corrected by hand counts, the same one again does not.
+fixed = {**y, "2026-12-23": {"_list": "10:00", **day(73.3, 70.0)}}
+assert run([y, t10, fixed, fixed])[0] == [["al_21_le_740", "al_21_le_745"], ["al_21_le_735"]]
+
+# At night nothing is sent and nothing is forgotten; last evening's list still
+# counts in the morning, an older one does not.
+sent, state, codes = run([y, (t17, 23, 23), (t17, 24, 2)])
+assert (sent, state, codes) == ([], "2026-12-22 17:01", [0, 0, 0])
+assert run([y, (t17, 23, 23), (t17, 24, 9)])[0] == [["al_21_le_735", "al_21_le_740", "al_21_le_745"]]
+assert run([y, (t17, 26, 12)])[:2] == ([], "2026-12-23 17:00")
+
 # Without the key it fails loudly and does not forget.
-sent, state, codes = run([y, t10], 12, key="")
+sent, state, codes = run([y, t10], key="")
 assert (sent, state, codes) == ([], "2026-12-22 17:01", [0, 1])
-print("a day of lists ok")
+
+
+# Firebase down: the next run sends it.
+def down(*_):
+    raise OSError("down")
+
+
+sent, state, _ = run([y])
+keep, n.send, n.load_all = n.send, down, lambda: t10
+try:
+    n.main()
+    raise SystemExit("it hid the failure")
+except OSError:
+    pass
+n.send = keep
+assert n.main() == 0 and json.loads(n.STATE_FILE.read_text())["list"] == "2026-12-23 10:00"
+assert sent == [["al_21_le_740", "al_21_le_745"]]
+print("whole days ok")
